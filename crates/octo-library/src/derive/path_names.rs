@@ -50,6 +50,9 @@ pub(super) fn fill(tags: &mut Tags, path: &LibPath) {
     } else {
         title
     };
+    // `Some_Artist_-_Title` from a download site: underscores stand for the spaces.
+    let spaced = !name.contains(' ') && name.contains('_');
+    let name = if spaced { name.replace('_', " ") } else { name };
     let (artist, rest) = split(&name);
     // Artist/Album/file, or Artist/file.
     let folder_artist = match folders {
@@ -60,8 +63,13 @@ pub(super) fn fill(tags: &mut Tags, path: &LibPath) {
     if let Some(artist) = artist {
         set(tags, "artist", artist);
         set(tags, "title", rest);
-    } else if let Some(artist) = folder_artist {
-        set(tags, "artist", artist);
+    } else {
+        if let Some(artist) = folder_artist {
+            set(tags, "artist", artist);
+        }
+        if spaced {
+            set(tags, "title", rest);
+        }
     }
     if tags.first("album").is_empty()
         && let [.., _, album] = folders
@@ -97,6 +105,15 @@ mod tests {
         );
         assert_eq!(filled("Кино/Кукушка.mp3", ""), ["Кино", "", ""]);
         assert_eq!(filled("Кукушка.mp3", ""), ["", "", ""]);
+    }
+
+    #[test]
+    fn underscores_read_as_spaces() {
+        assert_eq!(
+            filled("Vladimir_Kotlyarov_-_Myortvyj_sezon.mp3", ""),
+            ["Vladimir Kotlyarov", "Myortvyj sezon", ""]
+        );
+        assert_eq!(filled("Some_song.mp3", ""), ["", "Some song", ""]);
     }
 
     #[test]
