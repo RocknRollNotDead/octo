@@ -1013,6 +1013,7 @@ impl OwnLibraryService {
         let own = settings.own_library.clone();
         let enabled = self.is_enabled(&own);
         let watch_changed = self.own.borrow().watch != own.watch;
+        let names_changed = self.own.borrow().name_from_path != own.name_from_path;
         self.own.send_if_modified(|held| {
             if *held == own {
                 false
@@ -1037,7 +1038,7 @@ impl OwnLibraryService {
             if moved
                 || trash_moved
                 || root.deferred_rebase.is_some()
-                || (watch_changed && self.seams.mode == Mode::Octo)
+                || ((watch_changed || names_changed) && self.seams.mode == Mode::Octo)
             {
                 self.relocate.notify_one();
             }
@@ -1658,12 +1659,13 @@ impl OwnLibraryService {
         let read_readers = store
             .read(move |conn| Ok(navidrome_walk::stored_readers(conn, lib)))
             .await;
-        let stored_readers = match read_readers {
+        let mut stored_readers = match read_readers {
             Ok(Ok(readers)) => readers,
             Ok(Err(error)) => return Started::Failed(error.to_string()),
             Err(error) => return Started::Retry(error.to_string()),
         };
         let watching = self.seams.mode == Mode::Octo && own.watch;
+        stored_readers.settings.name_from_path = self.seams.mode == Mode::Octo && own.name_from_path;
         let trash = trash_in(&music_root, &target.root, &settings);
         let readers = Arc::new(
             make_readers(
@@ -1952,6 +1954,8 @@ impl OwnLibraryService {
             return false;
         };
         let current = root.scanner.readers();
+        let mut stored = stored.clone();
+        stored.settings.name_from_path = current.settings.name_from_path;
         let next = ReaderSet::new(
             Arc::clone(&current.extractor),
             Arc::clone(&current.deriver),

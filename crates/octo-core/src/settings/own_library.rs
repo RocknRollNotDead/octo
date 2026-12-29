@@ -22,6 +22,10 @@ pub struct OwnLibrarySettings {
     /// OWN_LIBRARY_WATCH.
     pub watch: bool,
 
+    /// Whether a song with no artist tag is named from its file and folder names. Files are
+    /// never written.
+    pub name_from_path: bool,
+
     /// Seconds between checks of a music folder that is not answering or not proven (5 to 600).
     /// OWN_LIBRARY_PROOF_RETRY_SECONDS.
     pub proof_retry_seconds: i32,
@@ -62,6 +66,7 @@ impl Default for OwnLibrarySettings {
             scan_threads: 6,
             quick_scan_minutes: 15,
             watch: true,
+            name_from_path: false,
             proof_retry_seconds: 30,
             watcher_wait_ms: 5_000,
             watcher_cap_ms: 60_000,

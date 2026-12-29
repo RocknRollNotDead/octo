@@ -190,6 +190,9 @@ pub struct NavidromeSettings {
     pub index_groups: String,
     pub purge_missing: PurgeMissing,
     pub group_album_releases: bool,
+    /// Octo's own setting, not Navidrome's: fill a missing artist, title and album from the file
+    /// and folder names.
+    pub name_from_path: bool,
     /// The settings Navidrome did not give, held at its default, by field name.
     pub assumed_default: BTreeSet<String>,
     /// Set when a read after a good one failed; the stored values are kept.
@@ -218,6 +221,7 @@ impl Default for NavidromeSettings {
             index_groups: "A B C D E F G H I J K L M N O P Q R S T U V W X-Z(XYZ) [Unknown]([)".to_owned(),
             purge_missing: PurgeMissing::Never,
             group_album_releases: false,
+            name_from_path: false,
             assumed_default: BTreeSet::new(),
             stale_since_ms: None,
         }

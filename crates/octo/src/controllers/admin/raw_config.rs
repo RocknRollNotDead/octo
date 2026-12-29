@@ -260,6 +260,7 @@ const CONFIG_SOURCE_KEYS: &[&str] = &[
     "OwnLibrary:ScanThreads",
     "OwnLibrary:QuickScanMinutes",
     "OwnLibrary:Watch",
+    "OwnLibrary:NameFromPath",
     "OwnLibrary:ProofRetrySeconds",
     "Gate:PlacementCheckMs",
     "Gate:GateProbeStartMs",
