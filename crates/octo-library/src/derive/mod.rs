@@ -49,7 +49,8 @@ pub fn derive_key(settings: &NavidromeSettings, rules: &LibraryRules) -> String 
     });
     // Only when on, so the key of an untouched library stays as it was.
     if settings.name_from_path {
-        read["name_from_path"] = json!(true);
+        // The number goes up when the naming itself changes, so named rows are derived again.
+        read["name_from_path"] = json!(2);
     }
     format!(
         "{DERIVE_VERSION}:{}",
