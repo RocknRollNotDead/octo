@@ -2,7 +2,7 @@ name: Fork image
 
 on:
   push:
-    branches: [feat/mojibake-cp1251]
+    branches: [main, "feat/**"]
 
 permissions:
   contents: read
