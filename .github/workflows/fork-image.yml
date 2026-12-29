@@ -1,0 +1,27 @@
+name: Fork image
+
+on:
+  push:
+    branches: [feat/mojibake-cp1251]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: octo-local:latest
+      - run: docker save octo-local:latest | gzip > octo-local.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: octo-local
+          path: octo-local.tar.gz
+          retention-days: 7
