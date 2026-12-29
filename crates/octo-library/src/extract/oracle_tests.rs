@@ -109,5 +109,5 @@ fn file_names_pick_taglibs_containers() {
     for (name, container) in cases {
         assert_eq!(container_for_name(&LibPath::from_text(name)), container, "{name}");
     }
-    assert_eq!(extract_version(Container::Dsf), 1);
+    assert_eq!(extract_version(Container::Dsf), 2);
 }

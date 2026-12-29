@@ -9,6 +9,7 @@ use crate::path::LibPath;
 use crate::read::{AudioProperties, Container, ExtractSource, RawRead};
 
 pub mod formats;
+mod mojibake;
 #[cfg(test)]
 pub(crate) mod oracle;
 
@@ -149,7 +150,8 @@ impl TaglibRead {
 
     /// The read as the store keeps it: the property map under its own keys, the format's own raw
     /// tags under [`RAW_PREFIX`], lyrics apart; the audio properties before Navidrome's rounding.
-    pub fn into_raw_read(self) -> RawRead {
+    pub fn into_raw_read(mut self) -> RawRead {
+        mojibake::repair(&mut self.tags, &mut self.raw);
         let mut tags = Tags::new();
         let mut lyrics = Tags::new();
         let mut place = |key: String, values: Vec<String>| {
@@ -238,19 +240,20 @@ pub fn container_for_name(name: &LibPath) -> Container {
 
 /// The reader version of each container; a bump re-reads only that container's files.
 pub const EXTRACT_VERSIONS: [(Container, u32); 12] = [
-    (Container::Mpeg, 1),
-    (Container::Mp4, 1),
-    (Container::Flac, 1),
-    (Container::Ogg, 1),
-    (Container::Asf, 1),
-    // 2: RIFF INFO text that is not UTF-8 reads as Windows-1252.
-    (Container::Wav, 2),
-    (Container::Aiff, 1),
-    (Container::Ape, 1),
-    (Container::WavPack, 1),
-    (Container::Dsf, 1),
-    (Container::Matroska, 1),
-    (Container::Other, 1),
+    (Container::Mpeg, 2),
+    (Container::Mp4, 2),
+    (Container::Flac, 2),
+    (Container::Ogg, 2),
+    (Container::Asf, 2),
+    // Wav 2: RIFF INFO text that is not UTF-8 reads as Windows-1252.
+    // All bumped once more: Windows-1251 read as Latin-1 is repaired.
+    (Container::Wav, 3),
+    (Container::Aiff, 2),
+    (Container::Ape, 2),
+    (Container::WavPack, 2),
+    (Container::Dsf, 2),
+    (Container::Matroska, 2),
+    (Container::Other, 2),
 ];
 
 pub fn extract_version(container: Container) -> u32 {
