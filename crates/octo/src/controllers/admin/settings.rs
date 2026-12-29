@@ -814,6 +814,7 @@ pub fn render(
                 ("ScanThreads", n_num(own.scan_threads)),
                 ("QuickScanMinutes", n_num(own.quick_scan_minutes)),
                 ("Watch", Node::Bool(own.watch)),
+                ("NameFromPath", Node::Bool(own.name_from_path)),
                 ("ProofRetrySeconds", n_num(own.proof_retry_seconds)),
                 ("WatcherWaitMs", n_num(own.watcher_wait_ms)),
                 ("WatcherCapMs", n_num(own.watcher_cap_ms)),

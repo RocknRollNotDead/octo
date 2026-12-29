@@ -8,6 +8,7 @@ mod go_layer;
 mod mappings;
 mod media_file;
 mod participants;
+mod path_names;
 mod text;
 
 #[cfg(test)]
@@ -34,7 +35,7 @@ pub const DERIVE_VERSION: u32 = 1;
 
 /// The derivation version with every setting and rule the derivation reads.
 pub fn derive_key(settings: &NavidromeSettings, rules: &LibraryRules) -> String {
-    let read = json!({
+    let mut read = json!({
         "artist_joiner": settings.artist_joiner,
         "artist_split_exceptions": settings.artist_split_exceptions,
         "genre_separators": settings.genre_separators,
@@ -46,6 +47,10 @@ pub fn derive_key(settings: &NavidromeSettings, rules: &LibraryRules) -> String 
             "group_album_releases": rules.group_album_releases,
         },
     });
+    // Only when on, so the key of an untouched library stays as it was.
+    if settings.name_from_path {
+        read["name_from_path"] = json!(true);
+    }
     format!(
         "{DERIVE_VERSION}:{}",
         new_hash(&[canonical_json(&read).as_bytes()])

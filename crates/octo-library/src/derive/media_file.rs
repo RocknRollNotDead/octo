@@ -4,6 +4,7 @@ use super::clean::{Tags, clean, pair_parts, values};
 use super::go_layer::GoLayer;
 use super::mappings::Mappings;
 use super::participants::{Participants, credits_of, first, map_participants};
+use super::path_names;
 use super::text::{date_year, for_sorting, for_sorting_no_article, go_atoi, nullable_float, tag_number};
 use crate::facts::SongFacts;
 use crate::ids::{
@@ -23,7 +24,10 @@ pub(super) fn song_facts(
     mappings: &Mappings,
 ) -> SongFacts {
     let layer = GoLayer::from_raw(input.raw);
-    let tags = clean(&layer.tags, mappings);
+    let mut tags = clean(&layer.tags, mappings);
+    if settings.name_from_path {
+        path_names::fill(&mut tags, input.navidrome_path);
+    }
     let articles = settings.ignored_articles.as_str();
     let path = input.navidrome_path;
 
@@ -137,8 +141,11 @@ pub(super) fn album_ids(
     mappings: &Mappings,
 ) -> Vec<String> {
     let layer = GoLayer::from_raw(input.raw);
-    let tags = clean(&layer.tags, mappings);
+    let mut tags = clean(&layer.tags, mappings);
     let path = input.navidrome_path;
+    if settings.name_from_path {
+        path_names::fill(&mut tags, path);
+    }
     let title = title_of(&tags, path);
     let compilation = go_parse_bool(tags.first("compilation"));
     let (_, _, release_date) = map_dates(&tags);
