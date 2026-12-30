@@ -1,11 +1,15 @@
 //! Uploads from the web player into the music folder (`octoAddMusicUpload`): one audio file,
-//! cover or zip as the raw body, `path` in the query. Never replaces a file. The route is one of
-//! `image_in::UPLOAD_ENDPOINTS`, so the gates leave its body unread.
+//! cover, zip or rar as the raw body, `path` in the query. A song already there (the same tags,
+//! or else the same place) is skipped, and replaced where it lies with `replace=1`. The route is
+//! one of `image_in::UPLOAD_ENDPOINTS`, so the gates leave its body unread.
 
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::{Body, Bytes};
 use axum::extract::{Request, State};
@@ -22,6 +26,7 @@ use tracing::warn;
 use super::accounts::subsonic_err;
 use super::action_helpers::SubsonicCall;
 use super::add_music::allowed;
+use super::add_music_index::{Key, files, key_of, songs};
 use super::add_music_names::{is_cover, parts, zip_name};
 use super::manage::common::manage_ok;
 use crate::app::AppState;
@@ -33,7 +38,7 @@ use crate::services::subsonic::IncomingRequest;
 const UPLOAD_LIMIT: u64 = 4 << 30;
 /// The most bytes one zip may unpack to.
 const UNPACKED_LIMIT: u64 = 10 << 30;
-/// The most entries one zip may hold.
+/// The most entries one archive may hold.
 const ENTRY_LIMIT: usize = 10_000;
 
 pub fn routes() -> RouteSet {
@@ -44,9 +49,10 @@ pub fn routes() -> RouteSet {
 #[derive(Default)]
 struct Report {
     added: usize,
+    replaced: usize,
     /// Already in the library folder.
     skipped: Vec<String>,
-    /// Zip entries that could not be read or saved.
+    /// Archive entries that could not be read or saved.
     failed: Vec<String>,
     /// Neither audio nor a cover, or an unsafe path.
     ignored: usize,
@@ -70,29 +76,124 @@ fn place(root: &Path, path: &str) -> Option<PathBuf> {
 }
 
 /// Moves a finished file to its place, over the one already there.
-fn keep(temp: &Path, dest: &Path) -> io::Result<bool> {
+fn keep(temp: &Path, dest: &Path) -> io::Result<()> {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::rename(temp, dest).map(|()| true)
+    fs::rename(temp, dest)
+}
+
+/// `name (2)` and so on: the first that is free.
+fn free(dest: &Path) -> PathBuf {
+    let stem = dest.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = dest.extension().unwrap_or_default().to_string_lossy();
+    (2..)
+        .map(|n| dest.with_file_name(format!("{stem} ({n}).{ext}")))
+        .find(|path| path.symlink_metadata().is_err())
+        .unwrap_or_else(|| dest.to_path_buf())
+}
+
+/// The files of one upload on their way into the music folder.
+struct Intake {
+    root: PathBuf,
+    replace: bool,
+    /// The songs there before this upload.
+    songs: HashMap<Key, Vec<PathBuf>>,
+    /// What this upload has put down, so that one of its files never stands for another.
+    written: HashSet<PathBuf>,
+    report: Report,
+}
+
+impl Intake {
+    fn new(root: PathBuf, replace: bool) -> Self {
+        let songs = songs(&root);
+        Self {
+            root,
+            replace,
+            songs,
+            written: HashSet::new(),
+            report: Report::default(),
+        }
+    }
+
+    /// Puts the staged file, sent as `name`, where it belongs.
+    fn take(&mut self, staged: &Path, name: &str) {
+        let Some(dest) = place(&self.root, name) else {
+            self.report.ignored += 1;
+            return;
+        };
+        if let Err(err) = self.put(staged, name, dest) {
+            warn!("add music: {name} was not saved: {err}");
+            self.report.failed.push(name.to_owned());
+        }
+    }
+
+    fn put(&mut self, staged: &Path, name: &str, mut dest: PathBuf) -> io::Result<()> {
+        // A cover is never asked about: the one there stays unless replacing.
+        if is_cover(name) {
+            if !self.replace && dest.exists() {
+                return Ok(());
+            }
+            keep(staged, &dest)?;
+            self.report.added += 1;
+            return Ok(());
+        }
+        let key = key_of(staged);
+        let fresh = |path: &&PathBuf| !self.written.contains(*path) && path.exists();
+        let mut old = key.as_ref().and_then(|key| {
+            let same = self.songs.get(key)?;
+            let here = same.iter().find(|path| **path == dest).filter(fresh);
+            here.or_else(|| same.iter().find(fresh)).cloned()
+        });
+        if old.is_none() && dest.symlink_metadata().is_ok() {
+            // The same place: the same song, unless the tags of both say otherwise.
+            if key.is_some() && key_of(&dest).is_some_and(|there| Some(there) != key) {
+                dest = free(&dest);
+            } else {
+                old = Some(dest.clone());
+            }
+        }
+        let Some(old) = old else {
+            keep(staged, &dest)?;
+            self.written.insert(dest);
+            self.report.added += 1;
+            return Ok(());
+        };
+        if !self.replace {
+            self.report.skipped.push(name.to_owned());
+            return Ok(());
+        }
+        // Where the old one lies, under its name, with the new file's kind.
+        let target = old.with_extension(dest.extension().unwrap_or_default());
+        if target != old && target.symlink_metadata().is_ok() {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        keep(staged, &target)?;
+        if target != old {
+            fs::remove_file(&old)?;
+        }
+        self.written.insert(target);
+        self.report.replaced += 1;
+        Ok(())
+    }
 }
 
 /// Unpacks the audio and covers of `zip`, each written in `temp` first.
-fn unpack(zip: &Path, temp: &Path, root: &Path, report: &mut Report) -> Result<(), &'static str> {
+fn unpack_zip(zip: &Path, temp: &Path, intake: &mut Intake) -> Result<(), &'static str> {
     const BROKEN: &str = "Octo could not read that zip.";
     let file = fs::File::open(zip).map_err(|_| BROKEN)?;
     let mut archive = zip::ZipArchive::new(file).map_err(|_| BROKEN)?;
     if archive.len() > ENTRY_LIMIT {
         return Err("That zip holds too many files.");
     }
-    let staged = temp.join("entry");
     let mut left = UNPACKED_LIMIT;
     for index in 0..archive.len() {
         let mut entry = match archive.by_index(index) {
             Ok(entry) => entry,
             Err(err) => {
                 warn!("add music: zip entry {index} cannot be read: {err}");
-                report.failed.push(format!("file {} in the zip", index + 1));
+                let words = format!("file {} in the zip", index + 1);
+                intake.report.failed.push(words);
                 continue;
             }
         };
@@ -100,29 +201,70 @@ fn unpack(zip: &Path, temp: &Path, root: &Path, report: &mut Report) -> Result<(
             continue;
         }
         let name = zip_name(entry.name_raw());
-        let Some(dest) = place(root, &name).filter(|_| !entry.is_symlink()) else {
-            report.ignored += 1;
+        if entry.is_symlink() || place(&intake.root, &name).is_none() {
+            intake.report.ignored += 1;
             continue;
-        };
+        }
+        // With its extension, which the tag reader goes by.
+        let ext = name.rsplit('.').next().unwrap_or_default();
+        let staged = temp.join(format!("entry.{ext}"));
         // One byte over what is left, so a lying header cannot fill the disk.
         let written = fs::File::create(&staged)
             .and_then(|mut out| io::copy(&mut (&mut entry).take(left + 1), &mut out));
-        let kept = written.and_then(|size| {
-            if size > left {
-                return Ok(None);
+        match written {
+            Ok(size) if size > left => return Err("That zip unpacks to more than 10 GB."),
+            Ok(size) => {
+                left -= size;
+                intake.take(&staged, &name);
             }
-            left -= size;
-            keep(&staged, &dest).map(Some)
-        });
-        match kept {
-            Ok(Some(true)) => report.added += 1,
-            Ok(Some(false)) => report.skipped.push(name),
-            Ok(None) => return Err("That zip unpacks to more than 10 GB."),
             Err(err) => {
-                warn!("add music: {name} was not saved: {err}");
-                report.failed.push(name);
+                warn!("add music: {name} was not unpacked: {err}");
+                intake.report.failed.push(name);
             }
         }
+    }
+    Ok(())
+}
+
+/// Unpacks `rar` with `unar` into `temp`, then takes its audio and covers.
+fn unpack_rar(rar: &Path, temp: &Path, intake: &mut Intake) -> Result<(), &'static str> {
+    const BROKEN: &str = "Octo could not read that rar. A password or a split archive?";
+    let out = temp.join("rar");
+    fs::create_dir(&out).map_err(|_| BROKEN)?;
+    let mut unar = Command::new("unar")
+        .args(["-quiet", "-force-overwrite", "-no-directory"])
+        .arg("-output-directory")
+        .arg(&out)
+        .arg(rar)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "This Octo cannot open rar files: unar is not installed.")?;
+    // unar has no limits of its own, so its folder is watched while it writes.
+    let (status, unpacked) = loop {
+        let status = unar.try_wait().map_err(|_| BROKEN)?;
+        let unpacked = files(&out, true);
+        let size: u64 = unpacked.iter().map(|(_, meta)| meta.len()).sum();
+        if size > UNPACKED_LIMIT || unpacked.len() > ENTRY_LIMIT {
+            let _ = unar.kill();
+            let _ = unar.wait();
+            return Err("That rar holds too much: the limit is 10 GB and 10,000 files.");
+        }
+        if let Some(status) = status {
+            break (status, unpacked);
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    };
+    if !status.success() {
+        // What came out of a failed run may be cut short.
+        return Err(BROKEN);
+    }
+    for (path, _) in unpacked {
+        let Ok(name) = path.strip_prefix(&out) else {
+            continue;
+        };
+        intake.take(&path, &name.to_string_lossy());
     }
     Ok(())
 }
@@ -144,39 +286,34 @@ async fn receive(mut body: Body, dest: &Path) -> Result<(), &'static str> {
     out.flush().await.map_err(|_| UNSAVED)
 }
 
-async fn save(root: PathBuf, path: String, body: Body) -> Result<Report, &'static str> {
+async fn save(root: PathBuf, path: String, replace: bool, body: Body) -> Result<Report, &'static str> {
     const NO_FOLDER: &str = "Octo cannot write to the music folder.";
+    const STOPPED: &str = "Octo could not finish with that file.";
     // Hidden, so the scanner passes it by; in the music folder, so a finished file only moves.
     // It is removed when dropped, also when the browser gives up.
     let temp = tempfile::Builder::new()
         .prefix(".octo-upload-")
         .tempdir_in(&root)
         .map_err(|_| NO_FOLDER)?;
-    let received = temp.path().join("upload");
-    let mut report = Report::default();
-    if path.to_ascii_lowercase().ends_with(".zip") {
-        receive(body, &received).await?;
-        return tokio::task::spawn_blocking(move || {
-            unpack(&received, temp.path(), &root, &mut report).map(|()| report)
-        })
-        .await
-        .map_err(|_| "Octo could not unpack that zip.")?;
-    }
-    let dest = place(&root, &path);
+    let ext = path.rsplit('.').next().unwrap_or_default();
+    let ext = ext.to_ascii_lowercase();
+    let safe = !ext.is_empty() && ext.chars().all(|c| c.is_ascii_alphanumeric());
+    let received = temp
+        .path()
+        .join(format!("upload.{}", if safe { &ext } else { "bin" }));
     // Read to the end even when not taken, so the browser gets the answer.
     receive(body, &received).await?;
-    match dest {
-        None => report.ignored += 1,
-        Some(dest) => match keep(&received, &dest) {
-            Ok(true) => report.added += 1,
-            Ok(false) => report.skipped.push(path),
-            Err(err) => {
-                warn!("add music: {path} was not saved: {err}");
-                return Err(NO_FOLDER);
-            }
-        },
-    }
-    Ok(report)
+    tokio::task::spawn_blocking(move || {
+        let mut intake = Intake::new(root, replace);
+        match ext.as_str() {
+            "zip" => unpack_zip(&received, temp.path(), &mut intake)?,
+            "rar" => unpack_rar(&received, temp.path(), &mut intake)?,
+            _ => intake.take(&received, &path),
+        }
+        Ok(intake.report)
+    })
+    .await
+    .map_err(|_| STOPPED)?
 }
 
 /// The call as its query names it, with the body left unread.
@@ -209,9 +346,10 @@ async fn upload(State(state): State<AppState>, req: Request) -> Response {
     };
     let path = call.param("path").unwrap_or_default().to_owned();
     let root = PathBuf::from(state.navidrome_song_path_resolver.music_root());
-    match save(root, path, body).await {
+    let replace = call.param("replace") == Some("1");
+    match save(root, path, replace, body).await {
         Ok(report) => {
-            if report.added > 0 {
+            if report.added + report.replaced > 0 {
                 // The watcher would find the files too; asking makes them show sooner.
                 let _ = state.own_library.scan(false);
             }
@@ -220,6 +358,7 @@ async fn upload(State(state): State<AppState>, req: Request) -> Response {
                 "addMusic",
                 json!({
                     "added": report.added,
+                    "replaced": report.replaced,
                     "skipped": report.skipped,
                     "failed": report.failed,
                     "ignored": report.ignored,
@@ -234,14 +373,64 @@ async fn upload(State(state): State<AppState>, req: Request) -> Response {
 mod tests {
     use std::io::Write;
 
+    use lofty::config::WriteOptions;
+    use lofty::tag::{Accessor, Tag, TagExt, TagType};
     use zip::write::SimpleFileOptions;
 
     use super::*;
 
+    /// A short WAV with these tags, made in `dir`.
+    fn song(dir: &Path, title: &str, samples: u8) -> Vec<u8> {
+        let data = vec![0u8; usize::from(samples) * 2];
+        let mut wav = b"RIFF".to_vec();
+        wav.extend((36 + data.len() as u32).to_le_bytes());
+        wav.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0\x44\xac\0\0\x88\x58\x01\0\x02\0\x10\0data");
+        wav.extend((data.len() as u32).to_le_bytes());
+        wav.extend(data);
+        let path = dir.join("made.wav");
+        fs::write(&path, wav).expect("a wav");
+        let mut tag = Tag::new(TagType::Id3v2);
+        tag.set_artist("Band".to_owned());
+        tag.set_album("Record".to_owned());
+        tag.set_title(title.to_owned());
+        tag.save_to_path(&path, WriteOptions::default()).expect("tags");
+        fs::read(path).expect("bytes")
+    }
+
+    async fn send(root: &Path, path: &str, replace: bool, bytes: Vec<u8>) -> Report {
+        save(root.to_path_buf(), path.to_owned(), replace, Body::from(bytes))
+            .await
+            .expect("saved")
+    }
+
     #[tokio::test]
-    async fn a_zip_keeps_its_folders_and_replaces_nothing() {
+    async fn the_same_tags_elsewhere_are_the_same_song() {
         let music = tempfile::tempdir().expect("a folder");
-        let root = music.path().to_path_buf();
+        let made = tempfile::tempdir().expect("a folder");
+        let root = music.path();
+        let first = song(made.path(), "One", 10);
+        let second = song(made.path(), "One", 20);
+        assert_eq!(send(root, "Old/a.wav", false, first).await.added, 1);
+
+        let report = send(root, "New/b.wav", false, second.clone()).await;
+        assert_eq!(report.skipped, ["New/b.wav"]);
+        assert!(!root.join("New").exists());
+
+        let report = send(root, "New/b.wav", true, second.clone()).await;
+        assert_eq!((report.added, report.replaced), (0, 1));
+        assert_eq!(fs::read(root.join("Old/a.wav")).expect("read"), second);
+        assert!(!root.join("New").exists());
+
+        // Another song under a taken name keeps both.
+        let other = song(made.path(), "Two", 10);
+        assert_eq!(send(root, "Old/a.wav", false, other).await.added, 1);
+        assert!(root.join("Old/a (2).wav").exists());
+    }
+
+    #[tokio::test]
+    async fn a_zip_keeps_its_folders_and_asks_before_replacing() {
+        let music = tempfile::tempdir().expect("a folder");
+        let root = music.path();
         fs::create_dir_all(root.join("Band")).expect("a folder");
         fs::write(root.join("Band/old.mp3"), "kept").expect("a song");
         let mut zip = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
@@ -258,15 +447,15 @@ mod tests {
         }
         let bytes = zip.finish().expect("a zip").into_inner();
 
-        let report = save(root.clone(), "all.zip".to_owned(), Body::from(bytes))
-            .await
-            .expect("saved");
+        let report = send(root, "all.zip", false, bytes.clone()).await;
+        assert_eq!((report.added, report.ignored), (2, 2));
+        assert_eq!(report.skipped, ["Band/old.mp3"]);
+        assert_eq!(fs::read(root.join("Band/old.mp3")).expect("read"), b"kept");
 
-        assert_eq!((report.added, report.ignored), (3, 2));
+        let report = send(root, "all.zip", true, bytes).await;
+        assert!(report.failed.is_empty());
         assert_eq!(fs::read(root.join("Band/old.mp3")).expect("read"), b"data");
-
-        assert!(root.join("Band/new.mp3").exists());
         // The temporary folder is gone.
-        assert_eq!(fs::read_dir(&root).expect("list").count(), 1);
+        assert_eq!(fs::read_dir(root).expect("list").count(), 1);
     }
 }

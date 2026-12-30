@@ -83,7 +83,7 @@ pub fn parts(path: &str) -> Option<Vec<&str>> {
         match part.trim() {
             "" | "." => {}
             "__MACOSX" => return None,
-            part if part.starts_with('.') => return None,
+            part if part.starts_with('.') && !part.starts_with("...") => return None,
             part => kept.push(part),
         }
     }

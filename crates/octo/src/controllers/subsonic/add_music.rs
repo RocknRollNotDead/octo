@@ -108,7 +108,7 @@ fn part(name: &str) -> String {
     clean.trim_start_matches('.').to_owned()
 }
 
-/// Downloads the audio to `<music>/<artist>/<title>`, over a song already there.
+/// Downloads the audio to `<music>/<artist>/<title>`; over a song there only with `replace=1`.
 async fn add_link(State(state): State<AppState>, req: Request) -> Response {
     let call = match signed_in(&state, req).await {
         Ok(call) => call,
@@ -129,6 +129,12 @@ async fn add_link(State(state): State<AppState>, req: Request) -> Response {
     let artist_folder = Path::new(&root).join(folder);
     let dest = artist_folder.join(file);
     let dest = dest.to_string_lossy();
+    let there = ["opus", "m4a", "mp3"]
+        .iter()
+        .any(|ext| Path::new(&format!("{dest}.{ext}")).exists());
+    if there && call.param("replace") != Some("1") {
+        return manage_ok(&call, "addMusic", json!({ "added": false, "exists": true }));
+    }
     // yt-dlp will not write over a file, so the song comes under a hidden name and is moved over.
     let fresh = artist_folder.join(format!(".octo-new-{id}"));
     let fresh = fresh.to_string_lossy();

@@ -4,6 +4,7 @@
 pub mod accounts;
 pub mod action_helpers;
 mod add_music;
+mod add_music_index;
 mod add_music_names;
 mod add_music_upload;
 pub mod animated_art;
