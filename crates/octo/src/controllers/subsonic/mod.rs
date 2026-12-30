@@ -3,6 +3,8 @@
 //! action claims, reaches the catch-all (`http::catch_all`).
 pub mod accounts;
 pub mod action_helpers;
+mod add_music;
+mod add_music_names;
 pub mod animated_art;
 pub mod connect;
 pub mod info;
@@ -223,5 +225,6 @@ pub fn routes() -> RouteSet {
         .merge(shares::routes())
         .merge(manage::routes())
         .merge(scrobble_links::routes())
+        .merge(add_music::routes())
         .merge(connect::routes())
 }

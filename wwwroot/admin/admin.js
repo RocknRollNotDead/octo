@@ -16344,7 +16344,6 @@ document.getElementById('art-wall')?.addEventListener('click', async event => {
   const TAB_KEYWORDS = {
     status: 'overview dashboard health services address connect apps server status setup',
     fetched: 'downloaded songs recent history queue failed heart acquisitions',
-    addmusic: 'add music youtube link download import',
     listening: 'history plays stats charts scrobble activity',
     subsonic: 'server mode octo navidrome url proxy trusted opensubsonic connection',
     migration: 'navidrome plex jellyfin emby spotify apple tidal qobuz pcloud import move migrate transfer',

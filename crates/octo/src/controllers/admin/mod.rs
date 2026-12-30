@@ -15,8 +15,6 @@
 pub mod accounts;
 pub mod acoustid;
 pub mod activity;
-pub mod add_music;
-mod add_music_names;
 pub mod ambient;
 pub mod animated_art;
 pub mod backup;
@@ -189,7 +187,6 @@ pub fn routes() -> RouteSet {
     admin_controller_routes()
         .merge(library_and_job_routes())
         .merge(imports::routes())
-        .merge(add_music::routes())
         .merge(activity_routes())
         .merge(layout::routes())
 }

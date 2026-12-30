@@ -4859,7 +4859,7 @@ html[data-theme="daylight"] .toast-mark { color: var(--accent); }
 
   .mobile-tabs {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 4px;
     height: var(--mobile-tab-h);
   }
@@ -8005,3 +8005,12 @@ html[data-theme="daylight"] .settings-text { background: #ffffff; }
   .settings-row:has(.settings-text) { flex-direction: column; align-items: stretch; gap: 10px; }
   .settings-text { width: 100%; min-width: 0; }
 }
+
+/* ── Add music ─────────────────────────────────────────────────────── */
+.am-dialog { width: min(440px, calc(100vw - 32px)); padding: 20px; border: 1px solid rgba(128, 128, 128, .3); border-radius: 14px; background: Canvas; color: CanvasText; color-scheme: dark; }
+.am-dialog::backdrop { background: rgba(0, 0, 0, .6); }
+.am-form, .am-form label, .am-details { display: flex; flex-direction: column; gap: 12px; }
+.am-form label { gap: 4px; }
+.am-details[hidden] { display: none; }
+.am-form input { padding: 9px 10px; border: 1px solid rgba(128, 128, 128, .4); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+.am-actions { display: flex; justify-content: flex-end; gap: 8px; }

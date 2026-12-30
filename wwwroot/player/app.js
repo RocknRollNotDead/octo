@@ -1388,6 +1388,7 @@
       baseOrigin: '',
       deviceHeaders: () => connectKit.deviceHeaders(connectIdentity),
     });
+    root.OctoAddMusic?.mount(client);
 
     const prefs = root.OctoPlayerPrefs
       ? root.OctoPlayerPrefs.createPrefsStore({
