@@ -69,18 +69,12 @@ fn place(root: &Path, path: &str) -> Option<PathBuf> {
     Some(dest)
 }
 
-/// Moves a finished file to its place; `false` when something is already there.
+/// Moves a finished file to its place, over the one already there.
 fn keep(temp: &Path, dest: &Path) -> io::Result<bool> {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)?;
     }
-    // A hard link never replaces a file. Some mounted folders have none, so then look first.
-    match fs::hard_link(temp, dest) {
-        Ok(()) => fs::remove_file(temp).map(|()| true),
-        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Ok(false),
-        Err(_) if dest.symlink_metadata().is_ok() => Ok(false),
-        Err(_) => fs::rename(temp, dest).map(|()| true),
-    }
+    fs::rename(temp, dest).map(|()| true)
 }
 
 /// Unpacks the audio and covers of `zip`, each written in `temp` first.
@@ -268,9 +262,9 @@ mod tests {
             .await
             .expect("saved");
 
-        assert_eq!((report.added, report.ignored), (2, 2));
-        assert_eq!(report.skipped, ["Band/old.mp3"]);
-        assert_eq!(fs::read(root.join("Band/old.mp3")).expect("read"), b"kept");
+        assert_eq!((report.added, report.ignored), (3, 2));
+        assert_eq!(fs::read(root.join("Band/old.mp3")).expect("read"), b"data");
+
         assert!(root.join("Band/new.mp3").exists());
         // The temporary folder is gone.
         assert_eq!(fs::read_dir(&root).expect("list").count(), 1);

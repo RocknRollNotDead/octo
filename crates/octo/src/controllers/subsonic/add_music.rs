@@ -108,7 +108,7 @@ fn part(name: &str) -> String {
     clean.trim_start_matches('.').to_owned()
 }
 
-/// Downloads the audio to `<music>/<artist>/<title>`; never replaces a file.
+/// Downloads the audio to `<music>/<artist>/<title>`, over a song already there.
 async fn add_link(State(state): State<AppState>, req: Request) -> Response {
     let call = match signed_in(&state, req).await {
         Ok(call) => call,
@@ -126,28 +126,38 @@ async fn add_link(State(state): State<AppState>, req: Request) -> Response {
         return subsonic_err(&call, 10, "Fill in the artist and the title.");
     }
     let root = state.navidrome_song_path_resolver.music_root();
-    let dest = Path::new(&root).join(folder).join(file);
+    let artist_folder = Path::new(&root).join(folder);
+    let dest = artist_folder.join(file);
     let dest = dest.to_string_lossy();
-    if ["opus", "m4a", "mp3"]
-        .iter()
-        .any(|ext| Path::new(&format!("{dest}.{ext}")).exists())
-    {
-        return subsonic_err(&call, 0, "That song is already in the library folder.");
-    }
+    // yt-dlp will not write over a file, so the song comes under a hidden name and is moved over.
+    let fresh = artist_folder.join(format!(".octo-new-{id}"));
+    let fresh = fresh.to_string_lossy();
     let format = state.settings.current().subsonic.you_tube_download_format;
     let saved = state
         .you_tube_resolver
         .download(
             &id,
-            &dest,
+            &fresh,
             format.shim_name(),
             Some(artist),
             Some(title),
             &mut |_| {},
         )
         .await;
-    if saved.is_none() {
+    let Some(saved) = saved else {
         return subsonic_err(&call, 0, "The download failed. Octo's log says why.");
+    };
+    let ext = Path::new(&saved)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or_default();
+    if let Err(err) = std::fs::rename(format!("{fresh}.{ext}"), format!("{dest}.{ext}")) {
+        warn!("add music: {dest}.{ext} was not saved: {err}");
+        return subsonic_err(&call, 0, "Octo could not save the song. Its log says why.");
+    }
+    // The same song in another format would stay as a second copy.
+    for other in ["opus", "m4a", "mp3"].iter().filter(|other| **other != ext) {
+        let _ = std::fs::remove_file(format!("{dest}.{other}"));
     }
     // The watcher would find the file too; asking makes it show sooner.
     let _ = state.own_library.scan(false);
