@@ -1,5 +1,5 @@
 //! Add music from the web player: a YouTube link into the music folder (`octoAddMusicLookup`,
-//! `octoAddMusicLink`). Open to every signed-in person while Octo runs its own music server.
+//! `octoAddMusicLink`; files go through `add_music_upload`). Open to every signed-in person while Octo runs its own music server.
 
 use std::path::Path;
 use std::time::Duration;
@@ -29,6 +29,10 @@ const NOT_A_LINK: &str = "That is not a YouTube video link.";
 
 async fn signed_in(state: &AppState, req: Request) -> Result<SubsonicCall, Response> {
     let call = SubsonicCall::read(state, req).await?;
+    allowed(state, call).await
+}
+
+pub(super) async fn allowed(state: &AppState, call: SubsonicCall) -> Result<SubsonicCall, Response> {
     if state.settings.startup_mode().mode() != ServerMode::Octo {
         return Err(subsonic_err(
             &call,

@@ -5,6 +5,7 @@ pub mod accounts;
 pub mod action_helpers;
 mod add_music;
 mod add_music_names;
+mod add_music_upload;
 pub mod animated_art;
 pub mod connect;
 pub mod info;
@@ -226,5 +227,6 @@ pub fn routes() -> RouteSet {
         .merge(manage::routes())
         .merge(scrobble_links::routes())
         .merge(add_music::routes())
+        .merge(add_music_upload::routes())
         .merge(connect::routes())
 }

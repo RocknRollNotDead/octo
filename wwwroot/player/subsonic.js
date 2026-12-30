@@ -497,6 +497,11 @@
       return call(endpoint, params, null, opts);
     }
 
+    // A music file or zip goes as the raw body; its path and the signature ride in the query.
+    function uploadFile(endpoint, params, blob) {
+      return send(endpoint, { method: 'POST', query: params, body: blob, contentType: 'application/octet-stream' });
+    }
+
     // A picture goes as the raw body with its own image type and the signature in the query.
     // With no picture (choosing a suggested cover) the body is empty and carries no type.
     function upload(endpoint, params = {}, blob = null, opts = {}) {
@@ -679,6 +684,7 @@
       postForm,
       callRules,
       upload,
+      uploadFile,
       restUrl,
       setStreamRevision,
       setCoverRevision,
