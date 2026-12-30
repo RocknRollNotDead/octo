@@ -33,6 +33,7 @@ const SHELL_ASSETS = [
   '/player/player-pages.css',
   '/player/account.js',
   '/player/add-music.js',
+  '/player/youtube-search.js',
   '/player/account.css',
   '/player/shares.js',
   '/player/shares.css',

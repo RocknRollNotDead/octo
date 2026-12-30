@@ -27,7 +27,7 @@ pub fn routes() -> RouteSet {
 
 const NOT_A_LINK: &str = "That is not a YouTube video link.";
 
-async fn signed_in(state: &AppState, req: Request) -> Result<SubsonicCall, Response> {
+pub(super) async fn signed_in(state: &AppState, req: Request) -> Result<SubsonicCall, Response> {
     let call = SubsonicCall::read(state, req).await?;
     if state.settings.startup_mode().mode() != ServerMode::Octo {
         return Err(subsonic_err(
@@ -110,7 +110,9 @@ async fn add_link(State(state): State<AppState>, req: Request) -> Response {
         Ok(call) => call,
         Err(refused) => return refused,
     };
-    let Some(id) = video_id(&format!("youtu.be/{}", call.param("videoId").unwrap_or_default())).map(str::to_owned) else {
+    let Some(id) =
+        video_id(&format!("youtu.be/{}", call.param("videoId").unwrap_or_default())).map(str::to_owned)
+    else {
         return subsonic_err(&call, 0, NOT_A_LINK);
     };
     let (artist, title) = (

@@ -1389,6 +1389,7 @@
       deviceHeaders: () => connectKit.deviceHeaders(connectIdentity),
     });
     root.OctoAddMusic?.mount(client);
+    root.OctoYouTubeSearch?.mount(client);
 
     const prefs = root.OctoPlayerPrefs
       ? root.OctoPlayerPrefs.createPrefsStore({
@@ -7419,7 +7420,8 @@
           ${empty ? stateCard(`Nothing matches “${query}”`, 'Check the spelling, or try part of an artist, album or song name.', { icon: 'pi-search' }) : ''}
           ${res.songs.length ? `<section class="shelf"><div class="shelf-head"><h2>Songs</h2></div><section class="track-table">${res.songs.map((s, i) => trackRowHtml(s, i, { showThumb: true, showNumber: false })).join('')}</section></section>` : ''}
           ${res.albums.length ? `<section class="shelf"><div class="shelf-head"><h2>Albums</h2></div><div class="album-grid">${res.albums.map(albumCardHtml).join('')}</div></section>` : ''}
-          ${res.artists.length ? `<section class="shelf"><div class="shelf-head"><h2>Artists</h2></div><div class="artist-grid">${res.artists.map(a => artistCardHtml(a, { showAlbumCount: false })).join('')}</div></section>` : ''}`;
+          ${res.artists.length ? `<section class="shelf"><div class="shelf-head"><h2>Artists</h2></div><div class="artist-grid">${res.artists.map(a => artistCardHtml(a, { showAlbumCount: false })).join('')}</div></section>` : ''}
+          <div class="yt-results"><button type="button" class="btn" data-yt-search="${esc(query)}">Search YouTube</button></div>`;
         if (typeof animateStage === 'function') animateStage();
       } catch (err) {
         if (err?.aborted || nonce !== ui.viewNonce) return;

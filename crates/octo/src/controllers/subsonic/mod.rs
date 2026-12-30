@@ -22,6 +22,7 @@ pub mod stations;
 pub mod stream_versions;
 pub mod top_songs;
 pub mod transitions;
+mod youtube_search;
 
 #[cfg(test)]
 pub(crate) mod route_tests;
@@ -226,5 +227,6 @@ pub fn routes() -> RouteSet {
         .merge(manage::routes())
         .merge(scrobble_links::routes())
         .merge(add_music::routes())
+        .merge(youtube_search::routes())
         .merge(connect::routes())
 }

@@ -8014,3 +8014,6 @@ html[data-theme="daylight"] .settings-text { background: #ffffff; }
 .am-details[hidden] { display: none; }
 .am-form input { padding: 9px 10px; border: 1px solid rgba(128, 128, 128, .4); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
 .am-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.yt-results { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 24px; }
+.yt-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; align-self: stretch; }
