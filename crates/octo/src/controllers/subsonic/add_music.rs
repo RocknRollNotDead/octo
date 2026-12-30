@@ -87,7 +87,7 @@ async fn lookup(State(state): State<AppState>, req: Request) -> Response {
         Ok(call) => call,
         Err(refused) => return refused,
     };
-    let Some(id) = video_id(call.param("url")) else {
+    let Some(id) = video_id(call.param("url").unwrap_or_default()) else {
         return subsonic_err(&call, 0, NOT_A_LINK);
     };
     let (artist, title) = names(&state, id).await;
@@ -110,10 +110,13 @@ async fn add_link(State(state): State<AppState>, req: Request) -> Response {
         Ok(call) => call,
         Err(refused) => return refused,
     };
-    let Some(id) = video_id(&format!("youtu.be/{}", call.param("videoId"))).map(str::to_owned) else {
+    let Some(id) = video_id(&format!("youtu.be/{}", call.param("videoId").unwrap_or_default())).map(str::to_owned) else {
         return subsonic_err(&call, 0, NOT_A_LINK);
     };
-    let (artist, title) = (call.param("artist").trim(), call.param("title").trim());
+    let (artist, title) = (
+        call.param("artist").unwrap_or_default().trim(),
+        call.param("title").unwrap_or_default().trim(),
+    );
     let (folder, file) = (part(artist), part(title));
     if artist.is_empty() || title.is_empty() || folder.is_empty() || file.is_empty() {
         return subsonic_err(&call, 10, "Fill in the artist and the title.");
