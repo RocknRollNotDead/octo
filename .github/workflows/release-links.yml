@@ -10,8 +10,6 @@ name: Release app links
 # A server release that docker.yml publishes once its images are up starts nothing
 # either, so docker.yml calls this itself.
 on:
-  release:
-    types: [published]
   workflow_call:
   workflow_dispatch:
 

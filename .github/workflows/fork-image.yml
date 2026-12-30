@@ -1,8 +1,14 @@
 name: Fork image
 
 on:
-  push:
-    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push to the same branch stops the older build.
+concurrency:
+  group: fork-image-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
