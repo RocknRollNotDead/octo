@@ -77,10 +77,6 @@
             <svg class="icon" aria-hidden="true"><use href="#i-tray-arrow-down"/></svg>
             <span>Fetched songs</span>
           </button>
-          <button class="sidebar-nav-item" data-tab="addmusic">
-            <svg class="icon" aria-hidden="true"><use href="#i-tray-arrow-down"/></svg>
-            <span>Add music</span>
-          </button>
           <button class="sidebar-nav-item" data-tab="listening">
             <svg class="icon" aria-hidden="true"><use href="#i-headphones"/></svg>
             <span>Listening</span>
@@ -285,38 +281,6 @@
           </div>
         </div>
       </div>
-
-      <!-- ─── ADD MUSIC: /admin/add-music.js ─────────────────────── -->
-      <section data-pane="addmusic">
-        <div class="set-section">
-          <div class="set-head">
-            <h3 class="set-title">From a YouTube link</h3>
-            <p class="set-desc">Saves the sound to your music folder as Artist/Title. Existing files are kept.</p>
-          </div>
-          <div class="set-card">
-            <div class="set-row">
-              <div class="set-info"><label class="set-info-t" for="am-link">Link</label></div>
-              <input class="set-input" type="url" id="am-link" placeholder="https://youtu.be/…" />
-              <button type="button" class="btn btn-ghost" id="am-find">Find</button>
-            </div>
-            <div id="am-details" hidden>
-              <div class="set-row">
-                <div class="set-info"><label class="set-info-t" for="am-artist">Artist</label></div>
-                <input class="set-input" type="text" id="am-artist" />
-              </div>
-              <div class="set-row">
-                <div class="set-info"><label class="set-info-t" for="am-title">Title</label></div>
-                <input class="set-input" type="text" id="am-title" />
-              </div>
-              <div class="set-row">
-                <div class="set-info"></div>
-                <button type="button" class="btn btn-primary" id="am-add">Download</button>
-              </div>
-            </div>
-          </div>
-          <p class="set-desc" id="am-status" role="status"></p>
-        </div>
-      </section>
 
       <!-- ─── LISTENING: drawn by /admin/listening.js ────────────── -->
       <section data-pane="listening">
@@ -5218,7 +5182,6 @@
 
   <script src="/apps.js"></script>
   <script src="/admin/listening.js"></script>
-  <script src="/admin/add-music.js"></script>
   <script src="/admin/crashes.js"></script>
   <script src="/admin/own-library.js"></script>
   <script src="/admin/backup.js"></script>
