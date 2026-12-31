@@ -455,3 +455,23 @@ test('the shown share is the one the radio uses: 0 while the server offers no ou
   offered = true;
   assert.equal(rig.shown().effectivePercent, 75, 'the choice is kept for when it is offered again');
 });
+
+test('a song radio goes on from its own song with Auto-Radio off', { timeout: 10000 }, async () => {
+  const asked = [];
+  const client = signedClient(async () => okResponse());
+  client.radioInParts = undefined;
+  client.getSimilarSongs2 = async id => {
+    asked.push(id);
+    return asked.length === 1 ? lib(3) : lib(40);
+  };
+  const prefs = Prefs.createPrefsStore();
+  prefs.setUser({ autoRadio: false, radioDiscoveryPercent: 0 });
+  const eng = Eng.createEngine({ audio: makeAudio(), audioB: makeAudio(), client, prefs });
+  await eng.startSongRadio({ seed: song('seed') });
+  assert.equal(eng.getSnapshot().queue.length, 4);
+  eng.jumpTo(3);
+  await until('more songs joined', () => eng.getSnapshot().queue.length > 4);
+  const ids = eng.getSnapshot().queue.map(t => t.id);
+  assert.deepEqual([...asked], ['seed', 'seed']);
+  assert.equal(new Set(ids).size, ids.length);
+});
