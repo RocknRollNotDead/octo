@@ -1,5 +1,5 @@
 //! Add music from the web player: a YouTube link into the music folder (`octoAddMusicLookup`,
-//! `octoAddMusicLink`). Open to every signed-in person while Octo runs its own music server.
+//! `octoAddMusicLink`; files go through `add_music_upload`). Open to every signed-in person while Octo runs its own music server.
 
 use std::path::Path;
 use std::time::Duration;
@@ -29,6 +29,10 @@ const NOT_A_LINK: &str = "That is not a YouTube video link.";
 
 pub(super) async fn signed_in(state: &AppState, req: Request) -> Result<SubsonicCall, Response> {
     let call = SubsonicCall::read(state, req).await?;
+    allowed(state, call).await
+}
+
+pub(super) async fn allowed(state: &AppState, call: SubsonicCall) -> Result<SubsonicCall, Response> {
     if state.settings.startup_mode().mode() != ServerMode::Octo {
         return Err(subsonic_err(
             &call,
@@ -104,7 +108,7 @@ fn part(name: &str) -> String {
     clean.trim_start_matches('.').to_owned()
 }
 
-/// Downloads the audio to `<music>/<artist>/<title>`; never replaces a file.
+/// Downloads the audio to `<music>/<artist>/<title>`; over a song there only with `replace=1`.
 async fn add_link(State(state): State<AppState>, req: Request) -> Response {
     let call = match signed_in(&state, req).await {
         Ok(call) => call,
@@ -124,28 +128,44 @@ async fn add_link(State(state): State<AppState>, req: Request) -> Response {
         return subsonic_err(&call, 10, "Fill in the artist and the title.");
     }
     let root = state.navidrome_song_path_resolver.music_root();
-    let dest = Path::new(&root).join(folder).join(file);
+    let artist_folder = Path::new(&root).join(folder);
+    let dest = artist_folder.join(file);
     let dest = dest.to_string_lossy();
-    if ["opus", "m4a", "mp3"]
+    let there = ["opus", "m4a", "mp3"]
         .iter()
-        .any(|ext| Path::new(&format!("{dest}.{ext}")).exists())
-    {
-        return subsonic_err(&call, 0, "That song is already in the library folder.");
+        .any(|ext| Path::new(&format!("{dest}.{ext}")).exists());
+    if there && call.param("replace") != Some("1") {
+        return manage_ok(&call, "addMusic", json!({ "added": false, "exists": true }));
     }
+    // yt-dlp will not write over a file, so the song comes under a hidden name and is moved over.
+    let fresh = artist_folder.join(format!(".octo-new-{id}"));
+    let fresh = fresh.to_string_lossy();
     let format = state.settings.current().subsonic.you_tube_download_format;
     let saved = state
         .you_tube_resolver
         .download(
             &id,
-            &dest,
+            &fresh,
             format.shim_name(),
             Some(artist),
             Some(title),
             &mut |_| {},
         )
         .await;
-    if saved.is_none() {
+    let Some(saved) = saved else {
         return subsonic_err(&call, 0, "The download failed. Octo's log says why.");
+    };
+    let ext = Path::new(&saved)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or_default();
+    if let Err(err) = std::fs::rename(format!("{fresh}.{ext}"), format!("{dest}.{ext}")) {
+        warn!("add music: {dest}.{ext} was not saved: {err}");
+        return subsonic_err(&call, 0, "Octo could not save the song. Its log says why.");
+    }
+    // The same song in another format would stay as a second copy.
+    for other in ["opus", "m4a", "mp3"].iter().filter(|other| **other != ext) {
+        let _ = std::fs::remove_file(format!("{dest}.{other}"));
     }
     // The watcher would find the file too; asking makes it show sooner.
     let _ = state.own_library.scan(false);

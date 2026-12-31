@@ -33,7 +33,7 @@ pub const BOTH: &str = "Send a picture or pick one, not both.";
 /// The body types an upload may carry.
 pub const IMAGE_TYPES: &[&str] = &["image/jpeg", "image/png", "image/webp"];
 /// The endpoints whose body the family gate leaves unread (`.view` is stripped before matching).
-pub const UPLOAD_ENDPOINTS: &[&str] = &["setCover", "setArtistImage"];
+pub const UPLOAD_ENDPOINTS: &[&str] = &["setCover", "setArtistImage", "octoAddMusicUpload"];
 
 /// Pictures are decoded and encoded one at a time.
 static ENCODING: parking_lot::Mutex<()> = parking_lot::const_mutex(());
