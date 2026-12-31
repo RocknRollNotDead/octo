@@ -1,9 +1,9 @@
 //! Uploads from the web player into the music folder (`octoAddMusicUpload`): one audio file,
-//! cover, zip or rar as the raw body, `path` in the query. A song already there (the same tags,
-//! or else the same place) is skipped, and replaced where it lies with `replace=1`. The route is
+//! cover, zip or rar as the raw body, `path` in the query. A song already there (the same album
+//! and name, or else the same place) is skipped, and replaced where it lies with `replace=1`. The route is
 //! one of `image_in::UPLOAD_ENDPOINTS`, so the gates leave its body unread.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ use tracing::warn;
 use super::accounts::subsonic_err;
 use super::action_helpers::SubsonicCall;
 use super::add_music::allowed;
-use super::add_music_index::{Key, files, key_of, songs};
+use super::add_music_index::{Song, files, song_of, songs};
 use super::add_music_names::{is_cover, parts, zip_name};
 use super::manage::common::manage_ok;
 use crate::app::AppState;
@@ -98,7 +98,7 @@ struct Intake {
     root: PathBuf,
     replace: bool,
     /// The songs there before this upload.
-    songs: HashMap<Key, Vec<PathBuf>>,
+    songs: Vec<(Song, PathBuf)>,
     /// What this upload has put down, so that one of its files never stands for another.
     written: HashSet<PathBuf>,
     report: Report,
@@ -138,16 +138,25 @@ impl Intake {
             self.report.added += 1;
             return Ok(());
         }
-        let key = key_of(staged);
-        let fresh = |path: &&PathBuf| !self.written.contains(*path) && path.exists();
-        let mut old = key.as_ref().and_then(|key| {
-            let same = self.songs.get(key)?;
-            let here = same.iter().find(|path| **path == dest).filter(fresh);
-            here.or_else(|| same.iter().find(fresh)).cloned()
-        });
+        let inside = dest.strip_prefix(&self.root).unwrap_or(&dest);
+        let song = song_of(inside, staged);
+        let fresh = |path: &Path| !self.written.contains(path) && path.exists();
+        let same: Vec<&PathBuf> = self
+            .songs
+            .iter()
+            .filter(|(there, path)| there.same(&song) && fresh(path))
+            .map(|(_, path)| path)
+            .collect();
+        // Of several copies: the one in the same place, else one of the same kind.
+        let mut old = same
+            .iter()
+            .find(|path| ***path == dest)
+            .or_else(|| same.iter().find(|path| path.extension() == dest.extension()))
+            .or_else(|| same.first())
+            .map(|path| (*path).clone());
         if old.is_none() && dest.symlink_metadata().is_ok() {
             // The same place: the same song, unless the tags of both say otherwise.
-            if key.is_some() && key_of(&dest).is_some_and(|there| Some(there) != key) {
+            if song_of(inside, &dest).differs(&song) {
                 dest = free(&dest);
             } else {
                 old = Some(dest.clone());
@@ -419,6 +428,27 @@ mod tests {
         save(root.to_path_buf(), path.to_owned(), replace, Body::from(bytes))
             .await
             .expect("saved")
+    }
+
+    #[tokio::test]
+    async fn untagged_copies_match_by_folder_and_name() {
+        let music = tempfile::tempdir().expect("a folder");
+        let root = music.path();
+        let data = || b"data".to_vec();
+        let old = "Дискография/(2016) Русская мечта. Часть 2/Порнофильмы - Велосипед.mp3";
+        assert_eq!(send(root, old, false, data()).await.added, 1);
+        for again in [
+            "ПФ/Дискография/(2016) Русская мечта. Часть 2/Порнофильмы - Велосипед.mp3",
+            "Русская мечта, Часть 2/01 - Велосипед.mp3",
+            "X/Русская мечта. Часть 2 (2016)/mp3/Порнофильмы_-_Велосипед.mp3",
+        ] {
+            assert_eq!(send(root, again, false, data()).await.skipped, [again]);
+        }
+        // Another album, and another song with the same ending.
+        let other = "Другой альбом/Порнофильмы - Велосипед.mp3";
+        assert_eq!(send(root, other, false, data()).await.added, 1);
+        let remix = "(2016) Русская мечта. Часть 2/Кто-то - Велосипед (Remix).mp3";
+        assert_eq!(send(root, remix, false, data()).await.added, 1);
     }
 
     #[tokio::test]
