@@ -822,15 +822,21 @@
 
     async function maybePrefetchAutoRadio() {
       const u = getUserPrefs();
-      if (!u.autoRadio || state.repeat !== 'off' || state.activeRadio || state.autoRadioFetching || state.radioRetuning) return;
+      // A song radio never ends, so it takes songs with Auto-Radio off too.
+      const radio = state.radioSession?.kind === 'explicitRadio'
+        && currentTrack()?.radioSessionId === state.radioSession.id ? state.radioSession : null;
+      if ((!u.autoRadio && !radio) || state.repeat !== 'off' || state.activeRadio || state.autoRadioFetching || state.radioRetuning) return;
       if (state.queue.length === 0 || state.index < state.queue.length - 1) return;
-      const seedTrack = currentTrack();
-      if (!seedTrack || autoRadioDoneForId === seedTrack.id) return;
+      const current = currentTrack();
+      if (!current || autoRadioDoneForId === current.id) return;
+      // A radio stays with the song it started from.
+      const seedTrack = radio?.seedTrack || current;
+      const seedId = radio?.similarSeedId || current.id;
 
       const mix = root.OctoRadioMix;
       const override = state.radioSession?.overridePercent ?? null;
       const effective = radioShare(mix, u.radioDiscoveryPercent ?? 50, override);
-      const requestCount = effective >= 50 ? 50 : 24;
+      const requestCount = radio ? 100 : (effective >= 50 ? 50 : 24);
       const startNonce = state.playNonce;
       const startGen = radioGeneration;
       const startSessionId = state.radioSession?.id ?? null;
@@ -840,7 +846,7 @@
         let candidates = [];
         let answered = true;
         if (typeof client?.getSimilarSongs2 === 'function') {
-          candidates = await client.getSimilarSongs2(seedTrack.id, requestCount, { discoveryPercent: discoveryAsk(effective) }).catch(() => {
+          candidates = await client.getSimilarSongs2(seedId, requestCount, { discoveryPercent: discoveryAsk(effective) }).catch(() => {
             answered = false;
             return [];
           });
@@ -852,23 +858,23 @@
           state.playNonce !== startNonce
           || radioGeneration !== startGen
           || (state.radioSession?.id ?? null) !== startSessionId
-          || currentTrack()?.id !== seedTrack.id
+          || currentTrack()?.id !== current.id
           || state.index < state.queue.length - 1
           || state.activeRadio
         ) {
           return;
         }
-        autoRadioDoneForId = seedTrack.id;
+        autoRadioDoneForId = current.id;
 
         const seen = new Set([
-          ...state.queue.slice(-30).map(t => t.id),
+          ...state.queue.slice(radio ? 0 : -30).map(t => t.id),
           ...state.history.slice(0, 20).map(t => t.id),
         ]);
         const buckets = mix
           ? mix.splitCandidateBuckets(candidates, state.radioSession?.cache || null)
           : { libraryPool: candidates, outsidePool: [] };
         const beforeOutside = mix ? state.queue.slice(-30).map(mix.isOutsideTrack) : [];
-        const picked = mix
+        let picked = mix
           ? mix.mixRadio({
             libraryPool: buckets.libraryPool,
             outsidePool: buckets.outsidePool,
@@ -879,6 +885,20 @@
             lastArtist: seedTrack.artist || '',
           })
           : candidates.filter(s => s && s.id && !seen.has(s.id)).slice(0, 12);
+
+        // Nothing new around the radio's own song: go on from the one playing.
+        if (!picked.length && radio && seedId !== current.id && typeof client?.getSimilarSongs2 === 'function') {
+          const near = await client.getSimilarSongs2(current.id, requestCount, { discoveryPercent: discoveryAsk(effective) }).catch(() => []);
+          if (
+            state.playNonce !== startNonce
+            || radioGeneration !== startGen
+            || currentTrack()?.id !== current.id
+            || state.index < state.queue.length - 1
+          ) return;
+          picked = near.filter(t => t && t.id && !seen.has(t.id)
+            && (effective > 0 || !mix?.isOutsideTrack(t))
+            && (effective < 100 || !mix || mix.isOutsideTrack(t))).slice(0, 12);
+        }
 
         const outsideCount = mix ? picked.filter(mix.isOutsideTrack).length : 0;
         const notice = mix ? mix.radioShortfallNotice(effective, picked.length, 12, outsideCount) : null;
@@ -903,8 +923,10 @@
             cache: nextCache,
           };
         } else {
-          state.radioSession.seedTrack = seedTrack;
-          state.radioSession.similarSeedId = seedTrack.id;
+          if (!radio) {
+            state.radioSession.seedTrack = seedTrack;
+            state.radioSession.similarSeedId = seedTrack.id;
+          }
           state.radioSession.notice = notice;
           state.radioSession.appliedPercent = effective;
           state.radioSession.cache = nextCache;
@@ -912,7 +934,7 @@
 
         const sessionId = state.radioSession.id;
         if (picked.length > 0) {
-          const tagged = picked.map(t => ({ ...t, autoRadio: true, userQueued: false, radioSessionId: sessionId }));
+          const tagged = picked.map(t => ({ ...t, autoRadio: !radio, userQueued: false, radioSessionId: sessionId }));
           state.queue.push(...tagged);
           if (state.originalQueue.length > 0) {
             state.originalQueue.push(...tagged.map(t => ({ ...t })));
@@ -1565,7 +1587,7 @@
         pushHistory(cur);
         state.index = 0;
         loadCurrent(true);
-      } else if (fromEnded && getUserPrefs().autoRadio) {
+      } else if (fromEnded && (getUserPrefs().autoRadio || state.radioSession?.kind === 'explicitRadio')) {
         maybePrefetchAutoRadio().then(() => {
           if (state.index + 1 < state.queue.length) {
             pushHistory(cur);
