@@ -226,29 +226,38 @@ fn unpack_zip(zip: &Path, temp: &Path, intake: &mut Intake) -> Result<(), &'stat
     Ok(())
 }
 
-/// Unpacks `rar` with `unar` into `temp`, then takes its audio and covers.
+/// Unpacks `rar` with `unrar` into `temp`, then takes its audio and covers. `unrar` removes what
+/// it could not unpack whole, so the rest of a damaged archive is still taken.
 fn unpack_rar(rar: &Path, temp: &Path, intake: &mut Intake) -> Result<(), &'static str> {
     const BROKEN: &str = "Octo could not read that rar. A password or a split archive?";
     let out = temp.join("rar");
     fs::create_dir(&out).map_err(|_| BROKEN)?;
-    let mut unar = Command::new("unar")
-        .args(["-quiet", "-force-overwrite", "-no-directory"])
-        .arg("-output-directory")
-        .arg(&out)
+    let log = temp.join("unrar.log");
+    let said = fs::File::create(&log).map_err(|_| BROKEN)?;
+    let complaints = said.try_clone().map_err(|_| BROKEN)?;
+    // The folder to unpack into ends in a slash, or unrar takes it for a file to unpack.
+    let mut into = out.clone().into_os_string();
+    into.push("/");
+    let mut unrar = Command::new("unrar")
+        // Extract, overwrite, ask for no password, errors only.
+        .args(["x", "-o+", "-p-", "-y", "-idq"])
         .arg(rar)
+        .arg(into)
+        // Without a locale the names that are not ASCII come out wrong.
+        .env("LC_ALL", "C.UTF-8")
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(said)
+        .stderr(complaints)
         .spawn()
-        .map_err(|_| "This Octo cannot open rar files: unar is not installed.")?;
-    // unar has no limits of its own, so its folder is watched while it writes.
+        .map_err(|_| "This Octo cannot open rar files: unrar is not installed.")?;
+    // unrar has no limits of its own, so its folder is watched while it writes.
     let (status, unpacked) = loop {
-        let status = unar.try_wait().map_err(|_| BROKEN)?;
+        let status = unrar.try_wait().map_err(|_| BROKEN)?;
         let unpacked = files(&out, true);
         let size: u64 = unpacked.iter().map(|(_, meta)| meta.len()).sum();
         if size > UNPACKED_LIMIT || unpacked.len() > ENTRY_LIMIT {
-            let _ = unar.kill();
-            let _ = unar.wait();
+            let _ = unrar.kill();
+            let _ = unrar.wait();
             return Err("That rar holds too much: the limit is 10 GB and 10,000 files.");
         }
         if let Some(status) = status {
@@ -257,8 +266,17 @@ fn unpack_rar(rar: &Path, temp: &Path, intake: &mut Intake) -> Result<(), &'stat
         std::thread::sleep(Duration::from_millis(300));
     };
     if !status.success() {
-        // What came out of a failed run may be cut short.
-        return Err(BROKEN);
+        let said = fs::read(&log).unwrap_or_default();
+        let said = String::from_utf8_lossy(&said);
+        let lines = said.lines().filter(|line| !line.trim().is_empty());
+        let problems: Vec<&str> = lines.take(20).collect();
+        warn!("add music: unrar {status}: {}", problems.join(" | "));
+        // Stopped from outside, it may have left a file cut short.
+        if status.code().is_none() || unpacked.is_empty() {
+            return Err(BROKEN);
+        }
+        let words = "part of the rar could not be read (Octo's log names the files)";
+        intake.report.failed.push(words.to_owned());
     }
     for (path, _) in unpacked {
         let Ok(name) = path.strip_prefix(&out) else {

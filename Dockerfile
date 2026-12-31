@@ -228,11 +228,12 @@ WORKDIR /app
 # feature degrades to a no-op and logs once; it never fails a download.
 # Generated list covers set names in Inter (inside the app); Noto CJK and Symbola draw the
 # Chinese, Japanese, Korean and emoji names Inter has no letters for, DejaVu Arabic and Hebrew.
-# unar opens the rar archives uploaded in the web player.
+# unrar (from non-free) opens the rar archives uploaded in the web player.
 # ca-certificates: the .NET base image carried a root store; slim Debian does not, and every
 # upstream (Deezer, MusicBrainz, Last.fm, GitHub, ...) is HTTPS.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates ffmpeg fonts-dejavu-core fonts-noto-cjk fonts-symbola libchromaprint-tools unar \
+RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates ffmpeg fonts-dejavu-core fonts-noto-cjk fonts-symbola libchromaprint-tools unrar \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /app/downloads /app/config
 
