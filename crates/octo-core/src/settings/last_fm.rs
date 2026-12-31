@@ -103,6 +103,9 @@ pub struct LastFmSettings {
     /// outside songs at its own mix (last_fm_radio_placement).
     pub discovery_percent: i32,
     pub refresh_interval_hours: i32,
+    /// The hour (0 to 23, the server's time zone) stations are rebuilt each day, in place of
+    /// the interval; any other number keeps the interval.
+    pub daily_refresh_hour: i32,
     pub minimum_plays: i32,
     pub discovery_stations: Vec<DiscoveryStationSettings>,
 }
@@ -133,6 +136,7 @@ impl Default for LastFmSettings {
             history_retention_days: 90,
             discovery_percent: 35,
             refresh_interval_hours: 12,
+            daily_refresh_hour: -1,
             minimum_plays: 10,
             discovery_stations: Vec::new(),
         }
@@ -174,6 +178,10 @@ impl LastFmSettings {
 
     pub fn effective_refresh_interval_hours(&self) -> i32 {
         self.refresh_interval_hours.clamp(1, 168)
+    }
+
+    pub fn effective_daily_refresh_hour(&self) -> Option<u32> {
+        u32::try_from(self.daily_refresh_hour).ok().filter(|hour| *hour < 24)
     }
 
     pub fn effective_minimum_plays(&self) -> i32 {

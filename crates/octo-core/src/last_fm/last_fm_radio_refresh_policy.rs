@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, Local, TimeDelta, TimeZone, Utc};
 use sha2::{Digest, Sha256};
 
 use crate::common::dotnet;
@@ -16,12 +16,33 @@ pub const FAILURE_RETRY_DELAY: TimeDelta = TimeDelta::minutes(15);
 /// well within a minute), so it no longer holds the next one back.
 pub const REFRESH_PRESUMED_DEAD: TimeDelta = TimeDelta::minutes(5);
 
-/// No successful refresh yet, or the last one is older than the refresh interval.
+/// The latest time at or before `now` that the clock in `zone` read `hour` o'clock. A day
+/// whose clocks skipped that hour runs an hour later.
+pub fn last_daily_run<Z: TimeZone>(now: DateTime<Utc>, hour: u32, zone: &Z) -> DateTime<Utc> {
+    let today = now.with_timezone(zone).date_naive();
+    (0..3)
+        .filter_map(|back| today.checked_sub_days(chrono::Days::new(back)))
+        .filter_map(|day| {
+            let at = day.and_hms_opt(hour, 0, 0)?;
+            zone.from_local_datetime(&at)
+                .earliest()
+                .or_else(|| zone.from_local_datetime(&(at + TimeDelta::hours(1))).earliest())
+        })
+        .map(|run| run.with_timezone(&Utc))
+        .find(|run| *run <= now)
+        .unwrap_or(now - TimeDelta::days(1))
+}
+
+/// No successful refresh yet, or the last one is older than the refresh interval, or, with a
+/// daily hour set, from before that hour last came.
 pub fn is_stale(user: &LastFmRadioUserState, settings: &LastFmSettings, now_utc: DateTime<Utc>) -> bool {
     match user.last_refresh_success_utc {
         None => true,
         Some(success) => {
-            success < now_utc - TimeDelta::hours(i64::from(settings.effective_refresh_interval_hours()))
+            match settings.effective_daily_refresh_hour() {
+                Some(hour) => success < last_daily_run(now_utc, hour, &Local),
+                None => success < now_utc - TimeDelta::hours(i64::from(settings.effective_refresh_interval_hours())),
+            }
         }
     }
 }
@@ -249,5 +270,14 @@ mod tests {
     fn startup_jitter_matches_the_reference_values() {
         assert_eq!(startup_jitter("Alice"), Duration::from_millis(239));
         assert_eq!(startup_jitter(" bob "), Duration::from_millis(421));
+    }
+
+    #[test]
+    fn the_daily_run_is_the_last_time_the_clock_read_that_hour() {
+        let zone = chrono::FixedOffset::east_opt(3600).expect("offset");
+        let at = |day, hour| Utc.with_ymd_and_hms(2026, 12, day, hour, 0, 0).single().expect("time");
+        assert_eq!(last_daily_run(at(31, 10), 5, &zone), at(31, 4));
+        assert_eq!(last_daily_run(at(31, 3), 5, &zone), at(30, 4));
+        assert_eq!(last_daily_run(at(31, 4), 5, &zone), at(31, 4));
     }
 }

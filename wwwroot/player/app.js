@@ -7081,6 +7081,7 @@
               <div class="detail-actions">
                 ${songs.length ? `<button type="button" class="btn btn-primary" data-play-detail="0"><svg class="ic"><use href="#pi-play"/></svg>Play</button>
                 <button type="button" class="btn" data-shuffle-detail="1"><svg class="ic"><use href="#pi-shuffle"/></svg>Shuffle</button>` : ''}
+                ${pl.readonly && /^(Your|Starter|Discovery) Radio$/.test(pl.name) ? `<button type="button" class="btn" data-refresh-stations="${esc(pl.id)}">New playlist</button>` : ''}
                 ${pageMoreHtml()}
                 ${songs.length && ui.userProfile?.shareRole !== false ? `<button type="button" class="btn btn-icon-sm in-more" data-share-detail="${esc(pl.name)}" aria-label="Share" title="Share"><svg class="ic"><use href="#pi-share"/></svg><span class="btn-label">Share</span></button>` : ''}
                 <button type="button" class="btn btn-danger in-more" data-delete-playlist="${esc(pl.id)}" data-delete-playlist-name="${esc(pl.name)}">Delete</button>
@@ -7108,6 +7109,20 @@
         if (err?.aborted || nonce !== ui.viewNonce) return;
         setError(err, () => showPlaylistDetail(playlistId, { updateHash: false }));
       }
+    }
+
+    // Has the server draw the listener's stations again, then repaints this one.
+    function remakeStations(button) {
+      button.disabled = true;
+      button.textContent = 'Making…';
+      const id = button.dataset.refreshStations;
+      client.refreshStations().then(() => {
+        if (ui.view === 'playlist' && ui.activePlaylistId === id) showPlaylistDetail(id, { updateHash: false });
+      }).catch(() => {
+        button.disabled = false;
+        button.textContent = 'New playlist';
+        toast('Couldn’t make a new playlist', 'error');
+      });
     }
 
     async function showFavorites(tab = ui.favTab, { updateHash = true } = {}) {
@@ -12486,6 +12501,11 @@
       const shareDetail = ev.target.closest('[data-share-detail]');
       if (shareDetail && ui.detailSongs.length) {
         openShareModal(ui.detailSongs.map(s => s.id), shareDetail.dataset.shareDetail);
+        return;
+      }
+      const redraw = ev.target.closest('[data-refresh-stations]');
+      if (redraw) {
+        remakeStations(redraw);
         return;
       }
       const delPl = ev.target.closest('[data-delete-playlist]');
