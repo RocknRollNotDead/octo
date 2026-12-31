@@ -2014,6 +2014,13 @@
                 </div>
                 <input class="set-input" name="LastFm.RefreshIntervalHours" type="number" min="1" max="168" />
               </div>
+              <div class="set-row stack">
+                <div class="set-info">
+                  <div class="set-info-t">Hour to refresh stations every day</div>
+                  <div class="set-info-d">0 to 23, in the server's time zone (TZ). Replaces the interval above. -1 turns it off.</div>
+                </div>
+                <input class="set-input" name="LastFm.DailyRefreshHour" type="number" min="-1" max="23" />
+              </div>
             </details>
           </form>
         </div>

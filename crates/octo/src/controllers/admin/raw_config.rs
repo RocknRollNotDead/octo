@@ -162,6 +162,7 @@ const CONFIG_SOURCE_KEYS: &[&str] = &[
     "LastFm:HistoryRetentionDays",
     "LastFm:DiscoveryPercent",
     "LastFm:RefreshIntervalHours",
+    "LastFm:DailyRefreshHour",
     "LastFm:MinimumPlays",
     "LastFm:DiscoveryStations",
     "RadioSources:YouTubeMusic",

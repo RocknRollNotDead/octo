@@ -23,6 +23,7 @@ use super::caller_checks::listener_name_of;
 use super::playlists::signed_in;
 use crate::app::AppState;
 use crate::http::routes::RouteSet;
+use crate::services::last_fm::LastFmRadioRefreshJob;
 use crate::services::last_fm::last_fm_radio_recommendation_service::served_song_track;
 
 /// Songs answered when the call does not say how many.
@@ -49,7 +50,9 @@ const SIGN_IN_KEYS: [&str; 8] = ["u", "p", "t", "s", "apiKey", "jwt", "v", "c"];
 const GONE: &str = "That station isn't on this server any more.";
 
 pub fn routes() -> RouteSet {
-    RouteSet::new().subsonic("getStationSongs", get(get_station_songs).post(get_station_songs))
+    RouteSet::new()
+        .subsonic("getStationSongs", get(get_station_songs).post(get_station_songs))
+        .subsonic("refreshStations", get(refresh_stations).post(refresh_stations))
 }
 
 /// Whether octoStations is listed: while radio is on and its stations are served as playlists,
@@ -67,6 +70,29 @@ pub async fn get_station_songs(State(state): State<AppState>, req: Request) -> R
     let response = station_songs(&state, req, &aborted).await;
     aborted.answered();
     response
+}
+
+/// Draws the caller's stations again now, and answers once they are made.
+pub async fn refresh_stations(State(state): State<AppState>, req: Request) -> Response {
+    let call = match SubsonicCall::read(&state, req).await {
+        Ok(call) => call,
+        Err(response) => return response,
+    };
+    let format = call.format.as_str();
+    let builder = &state.subsonic_response_builder;
+    if !signed_in(&state, &call, format).await {
+        return builder
+            .create_error(format, 40, "Wrong username or password")
+            .into_response();
+    }
+    let username = listener_name_of(&state, &call.parameters, &call.proxy, &call.parts.headers).await;
+    let job = LastFmRadioRefreshJob::new(username);
+    match state.last_fm_radio_refresh_worker.process(&job).await {
+        Ok(true) => builder.create_response(format, "stations").into_response(),
+        _ => builder
+            .create_error(format, 0, "Couldn't make new stations. Try again later.")
+            .into_response(),
+    }
 }
 
 async fn station_songs(state: &AppState, req: Request, aborted: &RequestAborted) -> Response {

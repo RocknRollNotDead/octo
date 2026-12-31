@@ -7,12 +7,13 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{TimeDelta, Utc};
+use chrono::{Local, TimeDelta, Utc};
 use futures::FutureExt;
 use futures::future::{BoxFuture, Shared};
 use indexmap::IndexMap;
 use octo_core::common::{Clock, dotnet};
 use octo_core::json::element::ElementResult;
+use octo_core::last_fm::last_fm_radio_refresh_policy::last_daily_run;
 use octo_core::last_fm::last_fm_radio_recommendation_service::{
     ARTIST_RADIO_NEIGHBOURS, Candidate, FRONTIER_ARTIST_CAP, FRONTIER_ARTISTS, FRONTIER_FEWEST_SONGS,
     FRONTIER_NEIGHBOURS, FRONTIER_SEEDS, FRONTIER_TRACKS_EACH, FrontierScores, HEARTED_SEED_AFFINITY,
@@ -33,7 +34,7 @@ use octo_core::models::radio::{
 use octo_core::radio::RadioSeed;
 use octo_core::radio::radio_blend;
 use octo_core::radio::radio_provider::{LAST_FM, OPEN_MUSIC_GRAPH};
-use octo_core::settings::SettingsStore;
+use octo_core::settings::{LastFmSettings, SettingsStore};
 use parking_lot::Mutex;
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
@@ -214,6 +215,18 @@ fn carry(
     true
 }
 
+/// Your Radio and Discovery Radio change whole: the last draw's songs stay out, unless too few
+/// others are left to draw from.
+fn unseen(candidates: Vec<Candidate>, previous: &IgnoreCaseKeys, settings: &LastFmSettings) -> Vec<Candidate> {
+    let enough = (settings.effective_radio_track_count() / 4).max(5) as usize;
+    let fresh: Vec<Candidate> = candidates
+        .iter()
+        .filter(|item| !previous.contains(&seed_normalizer::track_key(&item.track.artist, &item.track.title)))
+        .cloned()
+        .collect();
+    if fresh.len() >= enough { fresh } else { candidates }
+}
+
 /// Builds canonical station snapshots from bounded listening signals. Which candidates make the
 /// cut is a weighted draw rather than a fixed top-N, so two refreshes of the same profile give
 /// two different stations; the previous snapshot is demoted so a refresh rotates the station
@@ -389,6 +402,8 @@ impl LastFmRadioRecommendationService {
                     .enumerate()
                     .map(|(rank, play)| to_candidate(play, rank))
                     .collect();
+                let familiar = unseen(familiar, previous(mix_key), settings);
+                mix_candidates = unseen(mix_candidates, previous(mix_key), settings);
                 // The familiar share of the mix is a quota the walk enforces, so both halves are
                 // drawn over their whole pools rather than the top of each list.
                 let familiar_quota = if mix_candidates.is_empty() {
@@ -509,7 +524,7 @@ impl LastFmRadioRecommendationService {
                         // The reserve stands in for library songs past the Discovery balance's
                         // share, which only resolving the tracks can tell.
                         let shaped = shape_with_reserve(
-                            discovery,
+                            unseen(discovery, previous("discovery"), settings),
                             &plays,
                             settings,
                             &unavailable,
@@ -741,7 +756,10 @@ impl LastFmRadioRecommendationService {
             } else {
                 station.changed_utc
             };
-            station.valid_until_utc = from + interval;
+            station.valid_until_utc = match settings.effective_daily_refresh_hour() {
+                Some(hour) => last_daily_run(from, hour, &Local) + TimeDelta::days(1),
+                None => from + interval,
+            };
         }
         let unshared = stations.clone();
         suppress_station_overlap(&mut stations);

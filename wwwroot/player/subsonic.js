@@ -726,6 +726,8 @@
       getAlbum: (id, opts = {}) => call('getAlbum', { id }, null, opts).then(e => e.album || null),
       getSong: (id, opts = {}) => call('getSong', { id }, null, opts).then(e => e.song || null),
       getPlaylists: (opts = {}) => call('getPlaylists', {}, null, opts).then(e => e.playlists?.playlist || []),
+      // Draws the listener's radio stations again; answers once they are made.
+      refreshStations: () => call('refreshStations'),
       getPlaylist: (id, opts = {}) => call('getPlaylist', { id }, null, opts).then(e => e.playlist || null),
       createPlaylist: (name, songIds = []) =>
         call('createPlaylist', { name, songId: songIds }).then(e => e.playlist || null),

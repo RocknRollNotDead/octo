@@ -457,6 +457,7 @@ pub fn render(
             ("HistoryRetentionDays", n_num(lastfm.history_retention_days)),
             ("DiscoveryPercent", n_num(lastfm.discovery_percent)),
             ("RefreshIntervalHours", n_num(lastfm.refresh_interval_hours)),
+            ("DailyRefreshHour", n_num(lastfm.daily_refresh_hour)),
             ("MinimumPlays", n_num(lastfm.minimum_plays)),
             ("DiscoveryStations", discovery_stations),
         ]),
