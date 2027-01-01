@@ -475,3 +475,20 @@ test('a song radio goes on from its own song with Auto-Radio off', { timeout: 10
   assert.deepEqual([...asked], ['seed', 'seed']);
   assert.equal(new Set(ids).size, ids.length);
 });
+
+test('a station takes more of its songs as the queue runs out, with Auto-Radio off', { timeout: 10000 }, async () => {
+  const asked = [];
+  const client = signedClient(async () => okResponse());
+  client.getStationSongs = async (id, count, after) => {
+    asked.push([id, after.length]);
+    return lib(6);
+  };
+  const prefs = Prefs.createPrefsStore();
+  prefs.setUser({ autoRadio: false });
+  const eng = Eng.createEngine({ audio: makeAudio(), audioB: makeAudio(), client, prefs });
+  eng.playStation('or1', 'Your Radio', lib(3));
+  assert.equal(eng.getSnapshot().radioSession, null);
+  eng.jumpTo(2);
+  await until('more songs joined', () => eng.getSnapshot().queue.length === 6);
+  assert.deepEqual(asked, [['or1', 3]]);
+});
