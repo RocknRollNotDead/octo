@@ -5495,7 +5495,8 @@
               <h1>${esc(greet)}</h1>
               ${homeShuffleBtn}
             </div>
-          </header>`;
+          </header>
+          <div class="home-stations" id="home-stations" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px"></div>`;
 
         if (!hasShelves) {
           if (data.scanStatus?.scanning && typeof renderScanningLibraryCard === 'function') {
@@ -5511,6 +5512,7 @@
           html += [jumpBackIn, upgradeSlot, recentShelf, frequentShelf].filter(Boolean).join('');
         }
         $('main-stage').innerHTML = html;
+        if (typeof fillStations === 'function') fillStations('home-stations');
         if (!hasShelves && data.scanStatus?.scanning) {
           const showNowBtn = $('btn-scan-show-now');
           if (showNowBtn) {
@@ -7125,6 +7127,30 @@
       });
     }
 
+    // "My wave" and Discovery Radio, painted into `slotId` once the server lists them.
+    async function fillStations(slotId) {
+      const nonce = ui.viewNonce;
+      const lists = await client.getPlaylists().catch(() => []);
+      const slot = $(slotId);
+      if (!slot || nonce !== ui.viewNonce) return;
+      const station = name => lists.find(p => p.readonly && name.test(p.name));
+      const button = (pl, label, icon, style) => (pl
+        ? `<button type="button" class="btn ${style}" data-play-station="${esc(pl.id)}" data-station-name="${esc(pl.name)}"><svg class="ic" aria-hidden="true"><use href="#${icon}"/></svg><span>${label}</span></button>`
+        : '');
+      slot.innerHTML = button(station(/^(Your|Starter) Radio$/), 'My wave', 'pi-play', 'btn-primary')
+        + button(station(/^Discovery Radio$/), 'Discovery Radio', 'pi-signal', '');
+    }
+
+    function startStation(button) {
+      const { playStation: id, stationName: name } = button.dataset;
+      button.disabled = true;
+      client.getStationSongs(id, 30).then(songs => {
+        if (!songs.length) throw new Error('empty');
+        engine.playStation(id, name, songs);
+      }).catch(() => toast(`Couldn’t start ${name}`, 'error'))
+        .finally(() => { button.disabled = false; });
+    }
+
     async function showFavorites(tab = ui.favTab, { updateHash = true } = {}) {
       const nonce = ++ui.viewNonce;
       const signal = typeof beginViewLoad === 'function' ? beginViewLoad() : null;
@@ -7355,6 +7381,7 @@
           <header class="page-head">
             <h1>Live radio</h1>
           </header>
+          <div id="live-stations" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px"></div>
           <section class="shelf">
             <div class="shelf-head"><h2>Internet radio</h2>${ui.userProfile?.adminRole === true ? '<a class="shelf-link" href="#/radio-stations"><svg class="ic" aria-hidden="true"><use href="#pi-pencil"/></svg>Edit stations</a>' : ''}</div>
             ${stations.length
@@ -7395,6 +7422,7 @@
         if (nonce !== ui.viewNonce) return;
         ui.detailSongs = songs;
         $('main-stage').innerHTML = `
+        if (typeof fillStations === 'function') fillStations('live-stations');
           <button type="button" class="back-btn" data-go-back="explore"><svg class="ic"><use href="#pi-back"/></svg>Back</button>
           <header class="page-head">
             <h1>${esc(genre)}</h1>
@@ -12254,6 +12282,11 @@
 
     // Stage click delegation
     $('main-stage')?.addEventListener('click', async ev => {
+      const wave = ev.target.closest('[data-play-station]');
+      if (wave) {
+        startStation(wave);
+        return;
+      }
       if (ev.target.closest('[data-action="quick-shuffle"]')) {
         triggerQuickShuffle();
         return;

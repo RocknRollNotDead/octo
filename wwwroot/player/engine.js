@@ -476,7 +476,8 @@
         track: currentTrack(),
         activeRadio: state.activeRadio,
         radioFailed: Boolean(state.activeRadio && state.radioFailed),
-        radioSession: state.radioSession
+        // A station has nothing to tune, so it shows as no radio session.
+        radioSession: state.radioSession && state.radioSession.kind !== 'station'
           ? {
             id: state.radioSession.id,
             kind: state.radioSession.kind,
@@ -820,7 +821,46 @@
 
     const precisionTimer = createPrecisionTimer(checkTransitionWindow);
 
+    // One of the server's stations: its songs, and more of them as the queue runs out.
+    function playStation(stationId, name, tracks) {
+      if (!stationId || !tracks?.length) return;
+      clearRadioSession();
+      nextRadioSessionId += 1;
+      const session = { id: nextRadioSessionId, kind: 'station', stationId, sourceName: name };
+      playTracks(tracks.map(t => ({ ...t, radioSessionId: session.id })), 0, { keepRadioSession: true });
+      state.radioSession = session;
+      notify();
+      maybePrefetchAutoRadio();
+    }
+
+    async function extendStation(session) {
+      if (state.repeat !== 'off' || state.activeRadio || state.autoRadioFetching) return;
+      if (state.index < state.queue.length - 1) return;
+      const current = currentTrack();
+      if (!current || current.radioSessionId !== session.id || autoRadioDoneForId === current.id) return;
+      const startNonce = state.playNonce;
+      const startGen = radioGeneration;
+      state.autoRadioFetching = true;
+      try {
+        const queued = state.queue.map(t => t.id);
+        const songs = await client.getStationSongs(session.stationId, 25, queued).catch(() => []);
+        if (state.playNonce !== startNonce || radioGeneration !== startGen) return;
+        const seen = new Set(queued);
+        const more = songs.filter(t => t?.id && !seen.has(t.id))
+          .map(t => ({ ...t, userQueued: false, radioSessionId: session.id }));
+        if (!more.length) return;
+        autoRadioDoneForId = current.id;
+        state.queue.push(...more);
+        if (state.originalQueue.length > 0) state.originalQueue.push(...more.map(t => ({ ...t })));
+        scheduleQueueSave();
+        notify();
+      } finally {
+        state.autoRadioFetching = false;
+      }
+    }
+
     async function maybePrefetchAutoRadio() {
+      if (state.radioSession?.kind === 'station') return extendStation(state.radioSession);
       const u = getUserPrefs();
       // A song radio never ends, so it takes songs with Auto-Radio off too.
       const radio = state.radioSession?.kind === 'explicitRadio'
@@ -1587,7 +1627,7 @@
         pushHistory(cur);
         state.index = 0;
         loadCurrent(true);
-      } else if (fromEnded && (getUserPrefs().autoRadio || state.radioSession?.kind === 'explicitRadio')) {
+      } else if (fromEnded && (getUserPrefs().autoRadio || ['explicitRadio', 'station'].includes(state.radioSession?.kind))) {
         maybePrefetchAutoRadio().then(() => {
           if (state.index + 1 < state.queue.length) {
             pushHistory(cur);
@@ -2213,6 +2253,7 @@
       setOutputDevice,
       playRadio,
       startSongRadio,
+      playStation,
       retuneRadioSession,
       replaceUpcomingRadio,
       saveRadioSessionAsDefault,

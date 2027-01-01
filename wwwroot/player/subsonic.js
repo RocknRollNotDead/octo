@@ -726,6 +726,9 @@
       getAlbum: (id, opts = {}) => call('getAlbum', { id }, null, opts).then(e => e.album || null),
       getSong: (id, opts = {}) => call('getSong', { id }, null, opts).then(e => e.song || null),
       getPlaylists: (opts = {}) => call('getPlaylists', {}, null, opts).then(e => e.playlists?.playlist || []),
+      // A station's next songs, none of the ones already queued (`after`).
+      getStationSongs: (id, count = 25, after = []) =>
+        call('getStationSongs', { id, count, after }).then(e => e.stationSongs?.entry || []),
       // Draws the listener's radio stations again; answers once they are made.
       refreshStations: () => call('refreshStations'),
       getPlaylist: (id, opts = {}) => call('getPlaylist', { id }, null, opts).then(e => e.playlist || null),
