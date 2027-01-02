@@ -95,3 +95,16 @@ test('a song with no length is counted after half a minute', async () => {
   audio.emit('timeupdate');
   assert.equal(engine.getRecentPlays().length, 1);
 });
+
+test('a song played on another device joins the list, each song once, newest first', async () => {
+  const storage = memoryStorage();
+  const audio = fakeAudio();
+  const engine = createEngine({ audio, client: client({ value: null }), storage });
+  listen(engine, audio);
+  const list = engine.getRecentPlays([
+    { id: 'zlo', played: '2999-01-01T00:00:00Z' },
+    { id: 'ext-youtube-song-abc', played: '2000-01-01T00:00:00Z' },
+    { id: 'never' },
+  ]);
+  assert.deepEqual(list.map(s => s.id), ['zlo', 'ext-youtube-song-abc']);
+});

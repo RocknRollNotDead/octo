@@ -531,6 +531,19 @@
       writeList(key, [{ ...track, playedAt: Date.now() }, ...readList(key)].slice(0, 100));
     }
 
+    // This browser's plays and what the server says was played anywhere, newest first,
+    // each song once.
+    function recentPlays(serverSongs = []) {
+      const seen = new Set();
+      return [
+        ...readList(storeKey('plays')),
+        ...serverSongs.map(s => ({ ...s, playedAt: Date.parse(s.played) })).filter(s => s.playedAt > 0),
+      ]
+        .sort((a, b) => b.playedAt - a.playedAt)
+        .filter(s => !seen.has(s.id) && seen.add(s.id))
+        .slice(0, 100);
+    }
+
     // A scrobble waits here until the server has it, with the time it was counted.
     let sendingScrobbles = false;
     let scrobbleRetry = null;
@@ -2302,7 +2315,7 @@
       moveTrack,
       removeAt,
       clearQueue,
-      getRecentPlays: () => readList(storeKey('plays')),
+      getRecentPlays: recentPlays,
       clearUpcoming,
       adoptQueue,
       setShuffle,
