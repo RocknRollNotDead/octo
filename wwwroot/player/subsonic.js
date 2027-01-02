@@ -723,6 +723,8 @@
           return indexes.flatMap(idx => idx.artist || []);
         }),
       getArtist: (id, opts = {}) => call('getArtist', { id }, null, opts).then(e => e.artist || null),
+      getPlayHistory: (count = 100, opts = {}) =>
+        call('getPlayHistory', { count }, null, opts).then(e => e.playHistory?.song || []),
       getAlbum: (id, opts = {}) => call('getAlbum', { id }, null, opts).then(e => e.album || null),
       getSong: (id, opts = {}) => call('getSong', { id }, null, opts).then(e => e.song || null),
       getPlaylists: (opts = {}) => call('getPlaylists', {}, null, opts).then(e => e.playlists?.playlist || []),

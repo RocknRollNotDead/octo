@@ -647,6 +647,22 @@ impl ListeningLog {
             .unwrap_or_default()
     }
 
+    /// One person's latest plays, newest first. The play still on is among them once an app
+    /// has reported it as played, so a history shows it at once. Blocking.
+    pub fn latest_of(&self, user: &str, limit: usize) -> Vec<Play> {
+        let mut plays = self.plays_of(user);
+        if let Some(current) = self.inner.lock().pending.get(&user_key(user))
+            && let Some(draft) = &current.draft
+        {
+            let mut play = draft.play.clone();
+            play.played_at = current.start;
+            plays.push(play);
+        }
+        plays.sort_by_key(|play| std::cmp::Reverse(play.played_at));
+        plays.truncate(limit);
+        plays
+    }
+
     /// A copy of everyone's plays within the days kept, by key. Blocking.
     pub fn all_plays(&self) -> Vec<(String, Vec<Play>)> {
         self.load_everyone();

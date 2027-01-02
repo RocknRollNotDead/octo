@@ -7308,17 +7308,6 @@
       setLoading('Loading recently added…');
       try {
         const cachedSongs = typeof viewCache !== 'undefined' && viewCache?.songs?.songs ? viewCache.songs.songs : null;
-        // Plays from other devices: the songs of the albums played last, each with its time.
-        const playedElsewhere = async () => {
-          try {
-            const albums = await client.getAlbumList2('recent', 20, 0, reqOpts);
-            const full = await Promise.all(albums.map(a => client.getAlbum(a.id, reqOpts)));
-            return full.flatMap(a => a?.song || []).filter(s => s.played);
-          } catch (err) {
-            if (err?.aborted) throw err;
-            return [];
-          }
-        };
         const [newestAlbums, songPool, serverPlayed] = await Promise.all([
           client.getAlbumList2('newest', 18, 0, reqOpts).catch(err => { if (err?.aborted) throw err; return []; }),
           cachedSongs
@@ -7326,7 +7315,10 @@
             : client.search3('', { songCount: 150, songOffset: 0, albumCount: 0, artistCount: 0, ...reqOpts })
                 .then(res => res?.songs || [])
                 .catch(err => { if (err?.aborted) throw err; return []; }),
-          playedElsewhere(),
+          // What this listener played on any device.
+          Promise.resolve()
+            .then(() => client.getPlayHistory(100, reqOpts))
+            .catch(err => { if (err?.aborted) throw err; return []; }),
         ]);
         if (nonce !== ui.viewNonce) return;
         const recentSongs = sortClassicSongs(songPool || [], 'created', 'desc').slice(0, 50);
