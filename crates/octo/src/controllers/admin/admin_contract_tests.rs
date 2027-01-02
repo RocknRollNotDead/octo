@@ -1799,13 +1799,13 @@ async fn effective_document_keeps_listening() {
 
     let mut settings = factory_settings();
     settings.listening.enabled = false;
-    settings.listening.keep_days = 400;
+    settings.listening.keep_days = 9000;
     let _guarded_state = AppState::for_tests(settings);
     let off = app((*_guarded_state).clone());
     for path in ["/api/admin/settings", "/api/admin/raw-config"] {
         let document = get(&off, path).await.json();
         assert_eq!(document["Listening"]["Enabled"], Value::Bool(false), "{path}");
-        assert_eq!(document["Listening"]["KeepDays"], 365, "{path}");
+        assert_eq!(document["Listening"]["KeepDays"], 3660, "{path}");
         assert_eq!(missing_from(&document), Vec::<String>::new(), "{path}");
     }
 }

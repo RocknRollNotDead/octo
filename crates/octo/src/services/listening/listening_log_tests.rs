@@ -430,7 +430,7 @@ fn the_radio_history_is_copied_in_once_without_the_starter_seeds() {
             radio_play("scrobbled", "scrobble", start() - TimeDelta::days(2)),
             radio_play("streamed", "internet-radio", start() - TimeDelta::days(1)),
             radio_play("seed", "bootstrap-starter", start() - TimeDelta::days(1)),
-            radio_play("ancient", "scrobble", start() - TimeDelta::days(120)),
+            radio_play("ancient", "scrobble", start() - TimeDelta::days(4000)),
         ],
     )];
     // Not while recording is off, and it is not marked as done.
