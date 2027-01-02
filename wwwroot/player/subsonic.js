@@ -768,8 +768,8 @@
       radioInParts,
       getLyricsBySongId: id =>
         call('getLyricsBySongId', { id, enhanced: 'true' }).then(e => e.lyricsList?.structuredLyrics || []),
-      scrobble: (id, submission = true) =>
-        call('scrobble', { id, submission: submission ? 'true' : 'false', time: Date.now() }),
+      scrobble: (id, submission = true, time = Date.now()) =>
+        call('scrobble', { id, submission: submission ? 'true' : 'false', time }),
       getPlayQueue: () => call('getPlayQueue').then(e => e.playQueue || null),
       getPlayQueueByIndex: () => call('getPlayQueueByIndex').then(e => e.playQueueByIndex || null),
       savePlayQueue: (ids, currentId, positionMs = 0, opts = {}) =>

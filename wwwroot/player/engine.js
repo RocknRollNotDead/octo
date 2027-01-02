@@ -511,6 +511,76 @@
       };
     }
 
+    // Plays and unsent scrobbles are kept in this browser, apart for each listener.
+    const memory = {};
+    const storeKey = name => `octo.${name}.v1:${client?.getSession?.()?.username || ''}`;
+    function readList(key) {
+      try {
+        const list = JSON.parse(storage?.getItem(key) || 'null');
+        if (Array.isArray(list)) return list;
+      } catch { /* ignore */ }
+      return memory[key] || [];
+    }
+    function writeList(key, list) {
+      memory[key] = list;
+      try { storage?.setItem(key, JSON.stringify(list)); } catch { /* ignore */ }
+    }
+
+    function rememberPlay(track) {
+      const key = storeKey('plays');
+      writeList(key, [{ ...track, playedAt: Date.now() }, ...readList(key)].slice(0, 100));
+    }
+
+    // A scrobble waits here until the server has it, with the time it was counted.
+    let sendingScrobbles = false;
+    let scrobbleRetry = null;
+    const worthRetrying = err => !!err && (err.timedOut === true || err.name === 'TypeError'
+      || /HTTP (429|5\d\d)/.test(String(err.message || '')));
+
+    function retryScrobblesLater(ms) {
+      if (scrobbleRetry !== null) return;
+      scrobbleRetry = setTimeout(() => {
+        scrobbleRetry = null;
+        flushScrobbles();
+      }, ms);
+      scrobbleRetry?.unref?.();
+    }
+
+    async function flushScrobbles() {
+      if (sendingScrobbles || !client?.scrobble) return;
+      if (client.isSignedIn && !client.isSignedIn()) {
+        retryScrobblesLater(30000);
+        return;
+      }
+      const key = storeKey('scrobbles');
+      sendingScrobbles = true;
+      try {
+        for (let head = readList(key)[0]; head && storeKey('scrobbles') === key; head = readList(key)[0]) {
+          try {
+            await client.scrobble(head.id, true, head.time);
+          } catch (err) {
+            if (worthRetrying(err)) {
+              retryScrobblesLater(60000);
+              break;
+            }
+          }
+          writeList(key, readList(key).filter(p => p.id !== head.id || p.time !== head.time));
+        }
+      } finally {
+        sendingScrobbles = false;
+      }
+    }
+
+    function submitScrobble(id) {
+      const key = storeKey('scrobbles');
+      writeList(key, [...readList(key), { id, time: Date.now() }].slice(-200));
+      flushScrobbles();
+    }
+
+    // What an earlier visit could not send, and what waits for the network.
+    retryScrobblesLater(5000);
+    globalThis.addEventListener?.('online', () => flushScrobbles());
+
     function pushHistory(track) {
       if (!track || !track.id) return;
       if (state.history[0]?.id === track.id) return;
@@ -2075,11 +2145,11 @@
         if (
           track
           && !state.scrobbledCurrent
-          && getUserPrefs().scrobbleEnabled !== false
           && shouldSubmitScrobble(state.playedSeconds, dur)
         ) {
           state.scrobbledCurrent = true;
-          client?.scrobble?.(track.id, true)?.catch?.(() => {});
+          rememberPlay(track);
+          if (getUserPrefs().scrobbleEnabled !== false && client?.scrobble) submitScrobble(track.id);
         }
         checkTransitionWindow();
         notifyTick();
@@ -2231,6 +2301,7 @@
       moveTrack,
       removeAt,
       clearQueue,
+      getRecentPlays: () => readList(storeKey('plays')),
       clearUpcoming,
       adoptQueue,
       setShuffle,
