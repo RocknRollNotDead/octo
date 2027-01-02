@@ -54,6 +54,9 @@ use crate::services::subsonic::SubsonicProxyService;
 /// [`LastFmRadioStreamService::stream_cap`]).
 static STREAM_SLOTS: LazyLock<StreamSlots> = LazyLock::new(StreamSlots::default);
 
+/// How many songs in a row may fail before a ready pool gives up for now.
+const MAX_FAILURES_IN_A_ROW: usize = 5;
+
 /// How many new songs a stream asks its station for at once.
 const CONTINUE_WITH: usize = 25;
 
@@ -940,12 +943,19 @@ impl LastFmRadioStreamService {
     ) -> anyhow::Result<Vec<PreparedRadioTrack>> {
         let mut prepared = Vec::new();
         let mut rejected_any = false;
+        // When nothing opens, YouTube is most likely refusing the server. Going down the whole
+        // station would ask it hundreds of times and bring on a longer refusal.
+        let mut failed_in_a_row = 0;
         for candidate in self.candidates(session, &[]) {
+            if failed_in_a_row == MAX_FAILURES_IN_A_ROW {
+                break;
+            }
             match self
                 .prepare_candidate(session, &candidate, cancellation_token, external_only)
                 .await
             {
                 Ok(track) => {
+                    failed_in_a_row = 0;
                     prepared.push(track);
                     if prepared.len() == target {
                         break;
@@ -955,6 +965,7 @@ impl LastFmRadioStreamService {
                     return Err(error);
                 }
                 Err(error) => {
+                    failed_in_a_row += 1;
                     if reject_failures {
                         rejected_any |=
                             self.shared

@@ -19,7 +19,7 @@ use super::OperationCanceled;
 use super::last_fm_radio_state_store::LastFmRadioStateStore;
 use super::last_fm_radio_stream_service::{LastFmRadioStreamService, RadioWarmupResult};
 
-const READINESS_SCAN_INTERVAL: Duration = Duration::from_secs(60);
+const READINESS_SCAN_INTERVAL: Duration = Duration::from_secs(600);
 const CAPACITY: usize = 100;
 
 pub struct LastFmRadioWarmupService {
