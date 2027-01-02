@@ -26,7 +26,7 @@
 | 04-youtube-search.md | Поиск по YouTube | импорт по ссылке: feat/add-by-link, CI не проверен; в обычном поиске: не начато |
 | 05-upload-music.md | Загрузка файлов, zip и папок | код готов (feat/upload-music), CI не проверен |
 | 06-endless-radio.md | Бесконечное радио | приложения: feat/endless-radio, CI не проверен; веб: feat/endless-radio-web, тесты прошли |
-| 10-listening-history.md | Все прослушанное в истории | feat/listening-history: веб-тесты прошли, Android не собирался, вживую не проверено |
+| 10-listening-history.md | Все прослушанное в истории | feat/listening-history: общая история; веб-тесты прошли, CI и Android не проверены |
 | 08-daily-mix.md | Плейлист дня | feat/daily-mix, приложения не собирались |
 | 09-my-wave.md | Моя волна на главной, Discovery Radio в вебе | feat/my-wave, не проверено вживую |
 
