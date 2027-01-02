@@ -4,16 +4,16 @@
 use serde::{Deserialize, Serialize};
 
 /// The shortest and longest time plays are kept, in days.
-pub const KEEP_DAYS_RANGE: (i32, i32) = (7, 365);
+pub const KEEP_DAYS_RANGE: (i32, i32) = (7, 3660);
 
-/// What Octo keeps of each person's listening. On by default, 90 days.
+/// What Octo keeps of each person's listening. On by default, ten years (for the year review).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct ListeningSettings {
     /// Whether completed plays are written down at all.
     pub enabled: bool,
 
-    /// How many days of plays are kept (7 to 365). Older plays are removed once a day.
+    /// How many days of plays are kept (7 to 3660). Older plays are removed once a day.
     pub keep_days: i32,
 }
 
@@ -21,13 +21,13 @@ impl Default for ListeningSettings {
     fn default() -> Self {
         Self {
             enabled: true,
-            keep_days: 90,
+            keep_days: 3660,
         }
     }
 }
 
 impl ListeningSettings {
-    /// The days kept, 7 to 365.
+    /// The days kept, 7 to 3660.
     pub fn effective_keep_days(&self) -> i64 {
         i64::from(self.keep_days.clamp(KEEP_DAYS_RANGE.0, KEEP_DAYS_RANGE.1))
     }
@@ -39,10 +39,10 @@ mod tests {
     use crate::config::ConfigTree;
 
     #[test]
-    fn on_by_default_for_ninety_days() {
+    fn on_by_default_for_ten_years() {
         let settings = ListeningSettings::default();
         assert!(settings.enabled);
-        assert_eq!(settings.effective_keep_days(), 90);
+        assert_eq!(settings.effective_keep_days(), 3660);
     }
 
     #[test]
@@ -58,6 +58,6 @@ mod tests {
             keep_days: 9000,
             ..Default::default()
         };
-        assert_eq!(long.effective_keep_days(), 365);
+        assert_eq!(long.effective_keep_days(), 3660);
     }
 }

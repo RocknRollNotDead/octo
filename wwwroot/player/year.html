@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Итоги года · Octo</title>
+<link rel="stylesheet" href="/fonts/inter.css">
+<style>
+  :root { --ink:#17114f; --coral:#ff5d5d; --lime:#d9ff4f; --pink:#ffb6dc; --paper:#fbf9ff; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--ink); color:var(--paper); font:500 16px/1.4 Inter,system-ui,sans-serif; }
+  section, header, form { padding:32px max(20px, calc(50% - 360px)); }
+  h1 { font-size:clamp(48px,13vw,112px); line-height:.9; letter-spacing:-.05em; font-weight:900; }
+  h2 { font-size:32px; letter-spacing:-.03em; font-weight:900; margin-bottom:16px; }
+  .big { font-size:clamp(72px,22vw,176px); font-weight:900; letter-spacing:-.06em; line-height:1; }
+  .lime { background:var(--lime); color:var(--ink); }
+  .coral { background:var(--coral); color:var(--ink); }
+  .pink { background:var(--pink); color:var(--ink); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:20px; }
+  .stats b { display:block; font-size:40px; font-weight:900; letter-spacing:-.04em; }
+  ol { list-style:none; padding:0; }
+  li { display:flex; align-items:center; gap:14px; padding:10px 0; border-bottom:2px solid color-mix(in srgb,currentColor 18%,transparent); }
+  li i { font-style:normal; font-weight:900; font-size:24px; min-width:34px; }
+  li img { width:56px; height:56px; object-fit:cover; border-radius:6px; background:#0002; }
+  li.round img { border-radius:50%; }
+  li div { min-width:0; flex:1; }
+  li strong { display:block; font-size:18px; overflow-wrap:anywhere; }
+  li small { display:block; opacity:.8; }
+  li:first-child strong { font-size:24px; }
+  .bars { display:flex; align-items:flex-end; gap:4px; height:150px; margin:8px 0 28px; }
+  .bars div { flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end; text-align:center; font-size:10px; }
+  .bars span { background:var(--lime); border-radius:3px 3px 0 0; }
+  input, button, summary { font:inherit; font-weight:800; }
+  input, button { border:2px solid currentColor; border-radius:99px; padding:9px 16px; background:transparent; color:inherit; }
+  button { cursor:pointer; }
+  input { color-scheme:dark; }
+  summary { cursor:pointer; padding:14px 0; }
+  form, .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+</style>
+</head>
+<body>
+<form id="period">
+  <input type="date" name="from" required aria-label="С какого дня">
+  <input type="date" name="to" required aria-label="По какой день">
+  <button>Показать</button>
+  <button type="button" data-preset="year">Этот год</button>
+  <button type="button" data-preset="month">30 дней</button>
+</form>
+<main id="year-root" aria-live="polite"></main>
+<script src="/player/subsonic.js"></script>
+<script src="/player/year.js"></script>
+</body>
+</html>

@@ -29,6 +29,34 @@ async fn get_play_history(State(state): State<AppState>, req: Request) -> AppRes
         return Ok(refused);
     }
     let username = signed_in_user(&state, &call).await?;
+    // With from and to (RFC 3339): every play of that period, as the log has it.
+    let time = |name: &str| {
+        call.param_opt(name)
+            .and_then(|t| chrono::DateTime::parse_from_rfc3339(&t).ok())
+    };
+    if let (Some(from), Some(to)) = (time("from"), time("to")) {
+        let log = state.listening.clone();
+        let plays = tokio::task::spawn_blocking(move || log.plays_of(&username))
+            .await
+            .unwrap_or_default();
+        let songs = plays
+            .into_iter()
+            .filter(|p| p.played_at >= from && p.played_at < to)
+            .map(|p| {
+                json!({
+                    "id": p.song_id,
+                    "title": p.title,
+                    "artist": p.artist,
+                    "album": p.album,
+                    "coverArt": p.cover_id,
+                    "genre": p.genre,
+                    "seconds": p.seconds,
+                    "played": p.played_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                })
+            })
+            .collect();
+        return Ok(answer(songs));
+    }
     let count = call
         .param_opt("count")
         .and_then(|c| c.parse::<usize>().ok())
@@ -63,14 +91,18 @@ async fn get_play_history(State(state): State<AppState>, req: Request) -> AppRes
             "isExternal": !play.is_local,
         }));
     }
+    Ok(answer(songs))
+}
+
+fn answer(songs: Vec<Value>) -> axum::response::Response {
     let body = json!({ "subsonic-response": {
         "status": "ok",
         "version": "1.16.1",
         "playHistory": { "song": songs },
     }});
-    Ok((
+    (
         [(axum::http::header::CONTENT_TYPE, "application/json")],
         body.to_string(),
     )
-        .into_response())
+        .into_response()
 }
