@@ -2145,7 +2145,8 @@
         if (
           track
           && !state.scrobbledCurrent
-          && shouldSubmitScrobble(state.playedSeconds, dur)
+          // A found song may come with no length: half a minute heard counts it.
+          && (dur > 0 ? shouldSubmitScrobble(state.playedSeconds, dur) : state.playedSeconds >= 30)
         ) {
           state.scrobbledCurrent = true;
           rememberPlay(track);

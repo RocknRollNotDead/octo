@@ -83,3 +83,15 @@ test('a refused scrobble is not sent again', async () => {
   await settle();
   assert.deepEqual(JSON.parse(storage.getItem('octo.scrobbles.v1:alice')), []);
 });
+
+test('a song with no length is counted after half a minute', async () => {
+  const audio = fakeAudio();
+  audio.duration = Infinity;
+  const engine = createEngine({ audio, client: client({ value: null }), storage: memoryStorage() });
+  engine.playTracks([{ id: 'ext-youtube-song-nolength', title: 'T', artist: 'A', duration: 0 }]);
+  for (let t = 0; t <= 29; t += 1) { audio.currentTime = t; audio.emit('timeupdate'); }
+  assert.equal(engine.getRecentPlays().length, 0);
+  audio.currentTime = 30;
+  audio.emit('timeupdate');
+  assert.equal(engine.getRecentPlays().length, 1);
+});
