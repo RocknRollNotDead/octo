@@ -549,6 +549,24 @@ const DOWNLOAD_POLL: Duration = Duration::from_secs(1);
 /// How long one such question may take: it must never hold up the download it watches.
 const DOWNLOAD_POLL_WAIT: Duration = Duration::from_secs(3);
 
+/// A query without the tag a library writes for a song with no artist. The words are no
+/// part of the song's name and lead a search to some other video.
+fn without_unknown_artist(query: &str) -> &str {
+    let trimmed = query.trim_start();
+    for tag in ["[unknown artist] ", "unknown artist "] {
+        if trimmed
+            .get(..tag.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(tag))
+        {
+            let rest = trimmed[tag.len()..].trim_start();
+            if !rest.is_empty() {
+                return rest;
+            }
+        }
+    }
+    query
+}
+
 /// What a query escapes: everything but the RFC 3986 unreserved characters.
 const DATA_STRING: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
@@ -897,6 +915,7 @@ impl YouTubeResolver {
         lane: Lane,
         skip: &[String],
     ) -> Lookup<YouTubeHit> {
+        let query = without_unknown_artist(query);
         if query.trim().is_empty() {
             return Lookup::None;
         }
@@ -965,6 +984,7 @@ impl YouTubeResolver {
             Lookup::Failed(failure) => return Lookup::Failed(failure),
         };
         let query = format!("{artist} {title}");
+        let query = without_unknown_artist(&query).to_string();
         let Some(row) = pick_song(artist, title, length, &rows) else {
             debug!("no YouTube Music row is '{query}' (length {length:?})");
             return Lookup::None;
@@ -995,6 +1015,7 @@ impl YouTubeResolver {
             return Lookup::Failed(Failure::Other);
         }
         let query = format!("{artist} {title}");
+        let query = without_unknown_artist(&query).to_string();
         let lookup = async {
             let _permit = self.music_bg_gate.acquire().await;
             self.music
@@ -1035,6 +1056,7 @@ impl YouTubeResolver {
         duration_hint: Option<i32>,
         skip: &[String],
     ) -> Lookup<YouTubeHit> {
+        let query = without_unknown_artist(query);
         if query.trim().is_empty() {
             return Lookup::Failed(Failure::Other);
         }
@@ -1091,6 +1113,7 @@ impl YouTubeResolver {
     /// when the shim's address is not set; [`Lookup::Failed`] when it could not answer within
     /// [`Self::MUSIC_LIST_TIMEOUT`], `busy` when the shim said so.
     pub async fn music_list(&self, query: &str, filter: &str, limit: i32) -> Lookup<Vec<YtmRow>> {
+        let query = without_unknown_artist(query);
         let query = query.trim().to_string();
         if !self.music.configured() || query.is_empty() {
             return Lookup::None;
@@ -1143,6 +1166,7 @@ impl YouTubeResolver {
         duration_hint: Option<i32>,
         limit: i32,
     ) -> Lookup<Vec<YouTubeHit>> {
+        let query = without_unknown_artist(query);
         if query.trim().is_empty() {
             return Lookup::None;
         }
@@ -1251,6 +1275,7 @@ impl YouTubeResolver {
             return None;
         }
         let query = format!("{artist} {title}");
+        let query = without_unknown_artist(&query).to_string();
         let music = Arc::clone(&self.music);
         let gate = Arc::clone(if background {
             &self.music_bg_gate
@@ -4001,5 +4026,22 @@ mod tests {
         let bg_ok = resolver.facts_lookup("bgok0000001", Lane::Background).await;
         assert!(matches!(bg_ok, Lookup::Found(_)));
         assert_eq!(resolver.bg_rate_limited_for(), None);
+    }
+}
+
+#[cfg(test)]
+mod unknown_artist_query_tests {
+    use super::without_unknown_artist;
+
+    #[test]
+    fn the_tag_for_no_artist_stays_out_of_a_query() {
+        assert_eq!(
+            without_unknown_artist("[Unknown Artist] Band - Song"),
+            "Band - Song"
+        );
+        assert_eq!(without_unknown_artist("unknown artist Песня"), "Песня");
+        assert_eq!(without_unknown_artist("Band Song"), "Band Song");
+        assert_eq!(without_unknown_artist("[Unknown Artist] "), "[Unknown Artist] ");
+        assert_eq!(without_unknown_artist("Песня в пустоту"), "Песня в пустоту");
     }
 }
