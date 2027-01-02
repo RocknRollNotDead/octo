@@ -112,7 +112,7 @@
     }
     const stat = (v, label) => `<div><b>${num(v)}</b>${label}</div>`;
     main.innerHTML = `
-      <header><h1>Итоги<br>${title}</h1><p>${range}. История на сервере начинается с ${date(s.first.played)} в этом периоде.</p></header>
+      <header><h1>Итоги<br>${title}</h1><p>${range}. История на сервере начинается с ${date(s.first.played)} в этом периоде.</p><p><button type="button" data-share="all">Поделиться</button></p></header>
       <section class="coral"><div class="big">${num(s.minutes)}</div><h2>${plural(s.minutes, 'минута', 'минуты', 'минут')} музыки</h2>
         <div class="stats">${stat(s.total, 'прослушиваний')}${stat(s.songs.length, 'разных треков')}${stat(s.artists.length, 'исполнителей')}${stat(s.activeDays, 'дней с музыкой')}${stat(s.streak, 'дней подряд, рекорд')}</div></section>
       <section class="lime"><h2>Твой исполнитель №1</h2><h1>${esc(s.artists[0].name)}</h1>
@@ -158,7 +158,13 @@
       g.fillText(t, x, y);
     };
     g.fillStyle = color; g.fillRect(0, 0, 1080, 1920);
+    // Record grooves in the corner.
+    g.strokeStyle = 'rgba(23,17,79,.14)'; g.lineWidth = 18;
+    for (let radius = 70; radius <= 430; radius += 60) {
+      g.beginPath(); g.arc(1080, 0, radius, 0, Math.PI * 2); g.stroke();
+    }
     g.fillStyle = '#17114f';
+    g.fillRect(0, 1780, 1080, 140);
     text(`Итоги ${title}`, 80, 190, 100);
     text(range, 80, 250, 36, 600);
     let y = 340;
@@ -173,30 +179,45 @@
       text('Топ исполнителей', 80, 1240, 56);
       y = 1290;
     }
-    const h = kind === 'artists' ? 145 : kind === 'songs' ? 270 : 175;
+    const h = kind === 'artists' ? 145 : kind === 'songs' ? 270 : 160;
     const side = Math.min(h - 25, 220);
     rows.forEach((r, i) => {
       const top = y + i * h, x = 150 + side + 30, mid = top + side / 2;
       text(i + 1, 70, mid + 18, 52);
-      if (covers[i]) g.drawImage(covers[i], 150, top, side, side);
+      if (covers[i]) {
+        g.save();
+        g.beginPath();
+        if (g.roundRect) g.roundRect(150, top, side, side, kind === 'songs' ? 24 : side / 2);
+        else g.rect(150, top, side, side);
+        g.clip();
+        g.drawImage(covers[i], 150, top, side, side);
+        g.restore();
+      }
       text(r.name, x, mid, 44);
       text(`${r.by ? `${r.by}, ` : ''}${times(r.count)}`, x, mid + 46, 32, 600);
     });
-    text('Octo', 80, 1860, 48);
+    g.fillStyle = color;
+    text('Octo', 80, 1868, 56);
     return new Promise(done => canvas.toBlob(done, 'image/png'));
   }
 
+  // One picture, or all three: to the share sheet where there is one, else saved as files.
   async function share(kind) {
-    const file = new File([await card(kind)], `octo-itogi-${kind}.png`, { type: 'image/png' });
-    if (root.navigator.canShare?.({ files: [file] })) {
-      try { await root.navigator.share({ files: [file] }); return; }
+    const files = [];
+    for (const k of kind === 'all' ? ['summary', 'artists', 'songs'] : [kind]) {
+      files.push(new File([await card(k)], `octo-itogi-${k}.png`, { type: 'image/png' }));
+    }
+    if (root.navigator.canShare?.({ files })) {
+      try { await root.navigator.share({ files }); return; }
       catch (e) { if (e.name === 'AbortError') return; }
     }
-    const a = doc.createElement('a');
-    a.href = URL.createObjectURL(file);
-    a.download = file.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    for (const file of files) {
+      const a = doc.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
   }
 
   const form = doc.getElementById('period');
