@@ -75,7 +75,7 @@ pub fn routes() -> RouteSet {
 }
 
 /// The radio's resolver over this request's proxy, so it is built per request.
-fn resolver(state: &AppState, call: &SubsonicCall) -> LastFmRadioTrackResolver {
+pub(super) fn resolver(state: &AppState, call: &SubsonicCall) -> LastFmRadioTrackResolver {
     LastFmRadioTrackResolver::new(
         call.proxy.clone(),
         state.music_metadata.clone(),

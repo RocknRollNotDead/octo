@@ -7308,17 +7308,22 @@
       setLoading('Loading recently added…');
       try {
         const cachedSongs = typeof viewCache !== 'undefined' && viewCache?.songs?.songs ? viewCache.songs.songs : null;
-        const [newestAlbums, songPool] = await Promise.all([
+        const [newestAlbums, songPool, serverPlayed] = await Promise.all([
           client.getAlbumList2('newest', 18, 0, reqOpts).catch(err => { if (err?.aborted) throw err; return []; }),
           cachedSongs
             ? Promise.resolve(cachedSongs)
             : client.search3('', { songCount: 150, songOffset: 0, albumCount: 0, artistCount: 0, ...reqOpts })
                 .then(res => res?.songs || [])
                 .catch(err => { if (err?.aborted) throw err; return []; }),
+          // What this listener played on any device.
+          Promise.resolve()
+            .then(() => client.getPlayHistory(100, reqOpts))
+            .catch(err => { if (err?.aborted) throw err; return []; }),
         ]);
         if (nonce !== ui.viewNonce) return;
         const recentSongs = sortClassicSongs(songPool || [], 'created', 'desc').slice(0, 50);
-        ui.detailSongs = recentSongs;
+        const played = typeof engine !== 'undefined' && engine?.getRecentPlays ? engine.getRecentPlays(serverPlayed) : [];
+        ui.detailSongs = [...played, ...recentSongs];
         $('main-stage').innerHTML = `
           <header class="page-head">
             <div class="songs-page-top">
@@ -7327,12 +7332,18 @@
                 <p class="page-count songs-page-sub">${newestAlbums.length ? `${newestAlbums.length} recent ${newestAlbums.length === 1 ? 'album' : 'albums'}` : 'Latest additions to your library'}</p>
               </div>
               <div class="songs-page-actions">
-                ${recentSongs.length ? `<button type="button" class="btn btn-primary" data-play-detail="0"><svg class="ic"><use href="#pi-play"/></svg>Play</button>
+                ${recentSongs.length ? `<button type="button" class="btn btn-primary" data-play-detail="${played.length}"><svg class="ic"><use href="#pi-play"/></svg>Play</button>
                 <button type="button" class="btn" data-shuffle-detail="1"><svg class="ic"><use href="#pi-shuffle"/></svg>Shuffle</button>` : ''}
                 <button type="button" class="btn btn-ghost" data-lib-view="songs">All songs</button>
               </div>
             </div>
           </header>
+          ${played.length ? `<section class="shelf">
+            <div class="shelf-head">
+              <div class="shelf-head-left"><h2>Recently played</h2></div>
+            </div>
+            <div class="track-table">${played.map((s, i) => trackRowHtml(s, i, { showThumb: true, showNumber: true, useListIndex: true })).join('')}</div>
+          </section>` : ''}
           <section class="shelf">
             <div class="shelf-head">
               <div class="shelf-head-left"><h2>Latest albums</h2></div>
@@ -7347,7 +7358,7 @@
               <div class="shelf-head-left"><h2>Latest songs</h2></div>
               <button type="button" class="shelf-link" data-lib-view="songs">Open Songs<svg class="ic" aria-hidden="true"><use href="#pi-chev-right"/></svg></button>
             </div>
-            <div class="track-table">${recentSongs.map((s, i) => trackRowHtml(s, i, { showThumb: true, showNumber: true, useListIndex: true })).join('')}</div>
+            <div class="track-table">${recentSongs.map((s, i) => trackRowHtml(s, played.length + i, { showThumb: true, showNumber: !played.length, useListIndex: true })).join('')}</div>
           </section>` : ''}`;
         if (typeof animateStage === 'function') animateStage();
       } catch (err) {

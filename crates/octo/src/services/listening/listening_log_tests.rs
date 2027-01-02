@@ -794,3 +794,27 @@ async fn without_a_key_an_artist_gets_the_smart_radios_genre_and_an_unknown_one_
     assert_eq!(log.artist_genre("Kavinsky"), Some(Some("Synthwave".into())));
     assert_eq!(log.artist_genre("Nobody Yet"), None);
 }
+
+#[test]
+fn the_latest_plays_are_newest_first_the_one_on_included_and_only_the_callers() {
+    let f = Fixture::new();
+    assert!(
+        f.log
+            .record("alice", play("old", start() - TimeDelta::hours(2), 100))
+    );
+    assert!(
+        f.log
+            .record("alice", play("new", start() - TimeDelta::hours(1), 100))
+    );
+    assert!(f.log.record("bob", play("other", start(), 100)));
+    f.log
+        .completed("alice", draft("on"), Some(100), Some(start()), start());
+    let ids: Vec<String> = f
+        .log
+        .latest_of("alice", 5)
+        .into_iter()
+        .map(|p| p.song_id)
+        .collect();
+    assert_eq!(ids, ["on", "new", "old"]);
+    assert_eq!(f.log.latest_of("alice", 1).len(), 1);
+}

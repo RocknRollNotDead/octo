@@ -15,6 +15,7 @@ pub mod library_album_info;
 pub mod native;
 pub mod ping;
 pub mod places;
+pub mod play_history;
 pub mod playlists;
 pub mod scrobble_links;
 pub mod search;
@@ -231,5 +232,6 @@ pub fn routes() -> RouteSet {
         .merge(add_music::routes())
         .merge(add_music_upload::routes())
         .merge(youtube_search::routes())
+        .merge(play_history::routes())
         .merge(connect::routes())
 }
